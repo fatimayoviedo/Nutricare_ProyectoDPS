@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import Link from "next/link";
 import { CheckCircle2, ClipboardList, Trash2, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +18,7 @@ import type { NutritionPlan, Patient } from "@/types";
 import { getErrorMessage } from "@/utils/errorHandler";
 
 export function PlanList() {
+  const revision = useCloudRevision('plans', 'patients');
   const { user } = useAuth();
   const isNutritionist = user?.role === "nutritionist";
   const [plans, setPlans] = useState<NutritionPlan[]>([]);
@@ -31,7 +33,7 @@ export function PlanList() {
       .then(([planData, patientData]) => { setPlans(planData); setPatients(patientData); })
       .catch((cause: unknown) => setError(getErrorMessage(cause)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [revision]);
 
   const effectivePatientId = selectedPatientId === "all" && !isNutritionist ? patients[0]?.id : selectedPatientId;
   const [selectedPlanId, setSelectedPlanId] = useState("");

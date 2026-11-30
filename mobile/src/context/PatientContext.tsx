@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { initialPatients } from '@/data/demo';
 import type { NewPatientPayload, PatientRecord } from '@/types/patient';
-import { decode, listMobileRecords, saveMobileRecord, cloudReady } from '@/lib/cloudRecords';
+import { archiveMobileRecord, decode, watchMobileRecords, saveMobileRecord, cloudReady } from '@/lib/cloudRecords';
+import { firebaseConfigured } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 
 const PATIENTS_KEY = 'nutricare.mobile.patients';
@@ -11,7 +12,8 @@ const PATIENTS_KEY = 'nutricare.mobile.patients';
 interface PatientContextValue {
   patients: PatientRecord[];
   isReady: boolean;
-  addPatient: (payload: NewPatientPayload) => Promise<void>;
+  addPatient: (payload: NewPatientPayload, id?: string) => Promise<void>;
+  archivePatient: (id: string) => Promise<void>;
   setPatientHeight: (patientId: string, heightCm: number) => Promise<void>;
 }
 
@@ -19,15 +21,24 @@ const PatientContext = createContext<PatientContextValue | undefined>(undefined)
 
 export function PatientProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [patients, setPatients] = useState<PatientRecord[]>(initialPatients);
+  const [patients, setPatients] = useState<PatientRecord[]>(firebaseConfigured ? [] : initialPatients);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (cloudReady() && user) {
-      listMobileRecords('patients', user.role === 'patient' ? user.email : undefined)
-        .then((records) => setPatients(records.map((record) => decode<PatientRecord>(record))))
-        .catch(() => setPatients([])).finally(() => setIsReady(true));
-      return;
+    if (firebaseConfigured) {
+      setPatients([]);
+      setIsReady(!user);
+      if (!user || !cloudReady()) return;
+      return watchMobileRecords('patients', user.role === 'patient',
+        (records) => {
+          const entries = records.map((record) => {
+            const patient = decode<PatientRecord & { dateOfBirth?: string; objective?: string }>(record);
+            return { ...patient, birthDate: patient.dateOfBirth ?? patient.birthDate, goal: patient.objective ?? patient.goal };
+          });
+          setPatients(entries);
+          setIsReady(true);
+        },
+        () => { setPatients([]); setIsReady(true); });
     }
     AsyncStorage.getItem(PATIENTS_KEY)
       .then((raw) => {
@@ -42,24 +53,39 @@ export function PatientProvider({ children }: { children: ReactNode }) {
       .finally(() => setIsReady(true));
   }, [user]);
 
-  const addPatient = useCallback(async (payload: NewPatientPayload) => {
-    if (cloudReady()) { const record = await saveMobileRecord('patients', payload as unknown as Record<string, unknown>); setPatients((current) => [...current, decode<PatientRecord>(record)]); return; }
-    if (patients.some((patient) => patient.email.toLowerCase() === payload.email.toLowerCase())) {
+  const addPatient = useCallback(async (payload: NewPatientPayload, id?: string) => {
+    if (firebaseConfigured) {
+      const email = payload.email.trim().toLowerCase();
+      if (patients.some((patient) => patient.id !== id && patient.email.toLowerCase() === email)) throw new Error('Ya existe un expediente para ese correo.');
+      const { birthDate, goal, ...entry } = payload;
+      await saveMobileRecord('patients', { ...entry, email, dateOfBirth: birthDate, objective: goal, ...(id ? {} : { status: 'active' }) }, id);
+      return;
+    }
+    if (patients.some((patient) => patient.id !== id && patient.email.toLowerCase() === payload.email.toLowerCase())) {
       throw new Error('Ya existe un paciente con este correo electrónico.');
     }
-    const next = [...patients, { ...payload, email: payload.email.trim().toLowerCase(), id: `patient-${Date.now()}`, status: 'Nuevo expediente' }];
+    const next = id
+      ? patients.map(patient => patient.id === id ? { ...patient, ...payload, email: patient.email } : patient)
+      : [...patients, { ...payload, email: payload.email.trim().toLowerCase(), id: `patient-${Date.now()}`, status: 'Nuevo expediente' }];
+    await AsyncStorage.setItem(PATIENTS_KEY, JSON.stringify(next));
+    setPatients(next);
+  }, [patients]);
+
+  const archivePatient = useCallback(async (id: string) => {
+    if (firebaseConfigured) { await archiveMobileRecord(id, 'patients'); return; }
+    const next = patients.filter(patient => patient.id !== id);
     await AsyncStorage.setItem(PATIENTS_KEY, JSON.stringify(next));
     setPatients(next);
   }, [patients]);
 
   const setPatientHeight = useCallback(async (patientId: string, heightCm: number) => {
-    if (cloudReady()) { const current = patients.find((patient) => patient.id === patientId); if (current) await saveMobileRecord('patients', { ...current, heightCm }, patientId); setPatients((current) => current.map((patient) => patient.id === patientId ? { ...patient, heightCm } : patient)); return; }
+    if (firebaseConfigured) { await saveMobileRecord('patients', { heightCm }, patientId); return; }
     const next = patients.map((patient) => patient.id === patientId ? { ...patient, heightCm } : patient);
     await AsyncStorage.setItem(PATIENTS_KEY, JSON.stringify(next));
     setPatients(next);
   }, [patients]);
 
-  const value = useMemo(() => ({ patients, isReady, addPatient, setPatientHeight }), [addPatient, isReady, patients, setPatientHeight]);
+  const value = useMemo(() => ({ patients, isReady, addPatient, archivePatient, setPatientHeight }), [addPatient, archivePatient, isReady, patients, setPatientHeight]);
   return <PatientContext.Provider value={value}>{children}</PatientContext.Provider>;
 }
 

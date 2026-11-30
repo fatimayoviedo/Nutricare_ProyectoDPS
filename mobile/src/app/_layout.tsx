@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { PatientProvider } from '@/context/PatientContext';
 import { MeasurementProvider } from '@/context/MeasurementContext';
 import { PhotoProvider } from '@/context/PhotoContext';
@@ -13,7 +13,16 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <PatientProvider>
+        <CareWorkspace />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function CareWorkspace() {
+  const { user } = useAuth();
+  return (
+        <PatientProvider key={user?.id ?? 'signed-out'}>
           <MeasurementProvider>
           <PhotoProvider>
           <AppointmentProvider>
@@ -35,7 +44,5 @@ export default function RootLayout() {
           </PhotoProvider>
           </MeasurementProvider>
         </PatientProvider>
-      </AuthProvider>
-    </SafeAreaProvider>
   );
 }

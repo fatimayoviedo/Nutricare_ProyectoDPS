@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import { Apple, Camera, Coffee, ImagePlus, Moon, Pencil, Soup, Trash2, UtensilsCrossed } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -22,6 +23,7 @@ interface MealPhoto extends Omit<StoredMealPhoto, "file"> {
 }
 
 export default function MealsPage() {
+  const revision = useCloudRevision('photos', 'patients', 'plans');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [patientId, setPatientId] = useState('');
   const [plans, setPlans] = useState<NutritionPlan[]>([]);
@@ -49,8 +51,10 @@ export default function MealsPage() {
     let active = true;
     const urls: string[] = [];
     Promise.all([getStoredPhotos(), patientService.list(), planService.list()]).then(([records, people, plans]) => {
-      setPatients(people); setPatientId(people[0]?.id ?? ''); setPlans(plans);
       if (!active) return;
+      setPatients(people);
+      setPatientId(current => people.some(person => person.id === current) ? current : (people[0]?.id ?? ''));
+      setPlans(plans);
       const loaded = records.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map(({ file, ...record }) => {
         const url = URL.createObjectURL(file);
         urls.push(url);
@@ -59,7 +63,7 @@ export default function MealsPage() {
       setPhotos(loaded);
     }).catch(() => setError("No fue posible cargar las fotografías guardadas."));
     return () => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); };
-  }, []);
+  }, [revision]);
 
   function openUploader(mealId = "lunch") {
     setEditingPhotoId(null);

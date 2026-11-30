@@ -1,5 +1,5 @@
 import { getAuth } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, query, runTransaction, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
 import { firebaseApp } from '@/lib/firebase/firebase';
 import { firestore } from '@/lib/firebase/firestore';
 import { patientSchema } from '@/schemas/patientSchema';
@@ -8,12 +8,8 @@ import { consultationSchema } from '@/schemas/consultationSchema';
 import { planSchema } from '@/schemas/planSchema';
 import { calculateBMI } from '@/utils/calculateBMI';
 
-export type RecordKind = 'patients' | 'measurements' | 'consultations' | 'plans' | 'photos' | 'habits';
-export interface CloudRecord {
-  id: string; kind: RecordKind; ownerId: string; patientId: string; patientEmail: string;
-  authorId: string; payload: string; createdAt: string; updatedAt: string; archived: boolean;
-  feedback: string; approved: boolean;
-}
+import { decodeCareRecord, normalizeCarePayload, updateCarePayload, type CloudRecord, type RecordKind } from '@/domain/careRecords';
+export type { CloudRecord, RecordKind } from '@/domain/careRecords';
 export function currentCloudUser() {
   const user = firebaseApp ? getAuth(firebaseApp).currentUser : null;
   if (!user || !firestore) throw new Error('Inicia sesión para acceder a tus registros.');
@@ -26,15 +22,24 @@ export async function cloudWait<T>(promise: Promise<T>): Promise<T> {
     timer = setTimeout(() => reject(new Error('No se confirmó la operación. Revisa tu conexión y actualiza la lista antes de volver a guardar.')), 15000);
   })]); } finally { if (timer) clearTimeout(timer); }
 }
-export async function listCloudRecords(kind?: RecordKind, includeArchived = false): Promise<CloudRecord[]> {
+function accessibleQueries(kind?: RecordKind) {
   const user = currentCloudUser();
   const kindFilter = kind ? [where('kind', '==', kind)] : [];
-  const [owned, received] = await Promise.all([
-    cloudWait(getDocs(query(records(), where('ownerId', '==', user.uid), ...kindFilter))),
-    user.emailVerified && user.email ? cloudWait(getDocs(query(records(), where('patientEmail', '==', user.email.toLowerCase()), ...kindFilter))) : Promise.resolve(null),
-  ]);
+  const queries = [query(records(), where('ownerId', '==', user.uid), ...kindFilter)];
+  if (user.emailVerified && user.email) queries.push(query(records(), where('patientEmail', '==', user.email.toLowerCase()), ...kindFilter));
+  return queries;
+}
+export function watchCloudChanges(onChange: (kinds: RecordKind[]) => void, onError: (error: Error) => void) {
+  const subscriptions = accessibleQueries().map(source => onSnapshot(source, snapshot => {
+    const kinds = new Set(snapshot.docChanges().map(change => change.doc.data().kind as RecordKind));
+    if (kinds.size) onChange([...kinds]);
+  }, onError));
+  return () => subscriptions.forEach(stop => stop());
+}
+export async function listCloudRecords(kind?: RecordKind, includeArchived = false): Promise<CloudRecord[]> {
+  const snapshots = await Promise.all(accessibleQueries(kind).map(source => cloudWait(getDocs(source))));
   const unique = new Map<string, CloudRecord>();
-  [...owned.docs, ...(received?.docs ?? [])].forEach(item => unique.set(item.id, { ...item.data(), id: item.id } as CloudRecord));
+  snapshots.flatMap(snapshot => snapshot.docs).forEach(item => unique.set(item.id, { ...item.data(), id: item.id } as CloudRecord));
   const parents = kind && kind !== 'patients' && kind !== 'habits' && !includeArchived ? await listCloudRecords('patients',true) : [...unique.values()];
   const archivedPatients = new Set(parents.filter(item => item.kind === 'patients' && item.archived).map(item => item.id));
   return [...unique.values()].filter(item => (!kind || item.kind === kind) && (includeArchived || (!item.archived && !archivedPatients.has(item.patientId))))
@@ -45,7 +50,7 @@ export async function getCloudRecord(id: string): Promise<CloudRecord> {
   if (!snapshot.exists()) throw new Error('No se encontró el registro.');
   return { ...snapshot.data(), id: snapshot.id } as CloudRecord;
 }
-export function decodeRecord<T>(record: CloudRecord): T { return { ...JSON.parse(record.payload), id: record.id } as T; }
+export const decodeRecord = decodeCareRecord;
 export async function saveCloudRecord(kind: RecordKind, data: Record<string, unknown>, id?: string): Promise<CloudRecord> {
   const user = currentCloudUser();
   const existing = id ? await getCloudRecord(id) : null;
@@ -61,7 +66,12 @@ export async function saveCloudRecord(kind: RecordKind, data: Record<string, unk
   if (kind !== 'photos' && kind !== 'habits' && ownerId !== user.uid) throw new Error('Solo la persona que administra el expediente puede modificarlo.');
   const now = new Date().toISOString();
   const ref = doc(records(), id ?? (kind === 'plans' ? `plan_${ownerId}_${data.patientId}_${data.planMonth}` : kind === 'habits' ? `habit_${user.uid}_${data.date}` : kind === 'photos' && typeof data.id === 'string' ? data.id : crypto.randomUUID()));
-  const payload = JSON.stringify({ ...data, id: ref.id });
+  const encode = (fields: Record<string, unknown>) => {
+    const json = JSON.stringify(fields);
+    if (new TextEncoder().encode(json).length > 750000) throw new Error('El archivo es demasiado grande. Usa una imagen o documento menor de 500 KB.');
+    return json;
+  };
+  const payload = encode({ ...normalizeCarePayload(kind, data), id: ref.id });
   if (new TextEncoder().encode(payload).length > 750000) throw new Error('El archivo es demasiado grande. Usa una imagen o documento menor de 500 KB.');
   const record: CloudRecord = {
     id: ref.id, kind, ownerId, patientId: kind === 'patients' ? ref.id : String(data.patientId ?? user.uid),
@@ -69,12 +79,19 @@ export async function saveCloudRecord(kind: RecordKind, data: Record<string, unk
     authorId: existing?.authorId ?? user.uid, payload, createdAt: existing?.createdAt ?? now, updatedAt: now,
     archived: false, feedback: existing?.feedback ?? '', approved: existing?.approved ?? false,
   };
-  await cloudWait(runTransaction(firestore!, async transaction => {
+  return cloudWait(runTransaction(firestore!, async transaction => {
     const prior = await transaction.get(ref);
     if (!id && prior.exists()) throw new Error('Ya existe un registro para ese paciente y mes. Consulta el historial.');
+    if (id) {
+      const current = prior.data() as CloudRecord | undefined;
+      if (!current || current.kind !== kind || current.archived) throw new Error('El registro ya no está disponible.');
+      const updatedPayload = encode(updateCarePayload(current, data));
+      transaction.update(ref, { payload: updatedPayload, updatedAt: now });
+      return { ...current, payload: updatedPayload, updatedAt: now };
+    }
     transaction.set(ref, record);
+    return record;
   }));
-  return record;
 }
 export async function archiveCloudRecord(id: string) {
   const ref = doc(records(), id);
@@ -99,7 +116,13 @@ export async function cloudApiRequest<T>(path: string, options?: RequestInit): P
   if (!(kind in schemas)) throw new Error('Módulo no disponible.');
   const method = options?.method ?? 'GET';
   if (method === 'GET') {
-    if (id && kind !== 'patients') { const item = await getCloudRecord(id); if (item.kind !== kind || item.archived) throw new Error('Registro no encontrado.'); return decodeRecord<T>(item); }
+    if (id && kind !== 'patients') {
+      const item = await getCloudRecord(id);
+      if (item.kind !== kind || item.archived) throw new Error('Registro no encontrado.');
+      const patient = await getCloudRecord(item.patientId);
+      if (patient.kind !== 'patients' || patient.archived) throw new Error('Registro no encontrado.');
+      return decodeRecord<T>(item);
+    }
     let result = (await listCloudRecords(kind)).map(item => decodeRecord<Record<string, unknown>>(item));
     const patientId = url.searchParams.get('patientId');
     const search = url.searchParams.get('search')?.toLowerCase();

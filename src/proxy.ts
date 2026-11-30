@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { demoModeEnabled } from '@/lib/firebase/config';
 
 export function proxy(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && request.nextUrl.pathname !== '/api/status') {
+  if (!demoModeEnabled && request.nextUrl.pathname !== '/api/status') {
     return NextResponse.json({message:'Los registros requieren el cliente autenticado de Firestore.'}, {status:410});
   }
   return NextResponse.next();

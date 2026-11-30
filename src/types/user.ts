@@ -6,6 +6,7 @@ export interface UserProfile {
   email: string;
   role: UserRole;
   photoUrl?: string;
+  needsRoleSelection?: boolean;
 }
 
 export interface RegisterInput {
@@ -14,4 +15,3 @@ export interface RegisterInput {
   password: string;
   role: UserRole;
 }
-

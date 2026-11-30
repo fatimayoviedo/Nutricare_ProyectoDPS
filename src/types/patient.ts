@@ -1,5 +1,5 @@
 export type PatientStatus = "active" | "inactive";
-export type PatientSex = "female" | "male";
+export type PatientSex = "female" | "male" | "other";
 
 export interface Patient {
   id: string;

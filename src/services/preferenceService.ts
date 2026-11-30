@@ -2,9 +2,9 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase/firestore';
 import { isFirebaseConfigured } from '@/lib/firebase/firebase';
 import { cloudWait, currentCloudUser } from './cloudRecords';
+import { defaultPreferences, type NotificationPreferences } from '@/domain/notificationPreferences';
 
-export const defaultPreferences = { meals:true, water:true, appointments:true, consultations:true, mealPhotos:true, planReviews:true };
-export type NotificationPreferences = typeof defaultPreferences;
+export { defaultPreferences, type NotificationPreferences } from '@/domain/notificationPreferences';
 export interface Settings { preferences: NotificationPreferences; readNotifications: string[] }
 export const preferenceService = {
   async get(): Promise<Settings> {

@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from 'expo-router';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -12,15 +13,31 @@ import { useAuth } from '@/context/AuthContext';
 import { loginSchema, type LoginValues } from '@/schemas/auth';
 
 export default function LoginScreen() {
-  const { login } = useAuth();
-  const { control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<LoginValues>({
+  const { login, loginWithGoogle } = useAuth();
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState('');
+  const { control, handleSubmit, clearErrors, setError, formState: { errors, isSubmitting } } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' },
   });
 
   const onSubmit = handleSubmit(async (values) => {
+    setGoogleError('');
     try { await login(values.email, values.password); }
     catch (error) { setError('root', { message: error instanceof Error ? error.message : 'No fue posible iniciar sesión.' }); }
   });
+
+  async function onGoogle() {
+    clearErrors();
+    setGoogleError('');
+    setGoogleBusy(true);
+    try {
+      await loginWithGoogle();
+    } catch (error) {
+      setGoogleError(error instanceof Error ? error.message : 'No fue posible iniciar sesión con Google.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
 
   return (
     <Screen contentStyle={styles.content}>
@@ -38,7 +55,9 @@ export default function LoginScreen() {
         )} />
         <Link href="/forgot-password" style={styles.recovery}>¿Olvidaste tu contraseña?</Link>
         {errors.root?.message ? <Text style={styles.submitError}>{errors.root.message}</Text> : null}
-        <PrimaryButton label="Iniciar sesión" onPress={() => void onSubmit()} loading={isSubmitting} />
+        <PrimaryButton label="Iniciar sesión" onPress={() => void onSubmit()} loading={isSubmitting} disabled={googleBusy} />
+        <PrimaryButton label="Continuar con Google" variant="secondary" onPress={() => void onGoogle()} loading={googleBusy} disabled={isSubmitting} />
+        {googleError ? <Text accessibilityLiveRegion="polite" style={styles.submitError}>{googleError}</Text> : null}
       </View>
 
       <Text style={styles.footer}>¿No tienes una cuenta? <Link href="/register" style={styles.link}>Crear cuenta</Link></Text>

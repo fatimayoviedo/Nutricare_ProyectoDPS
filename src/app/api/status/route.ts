@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { demoModeEnabled, isFirebaseConfigured } from "@/lib/firebase/config";
 
 export function GET() {
-  return NextResponse.json({ service: "NutriCare Web", status: "ok", dataMode: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ? "firestore" : "demo" });
+  const dataMode = isFirebaseConfigured ? "firestore" : demoModeEnabled ? "demo" : "unconfigured";
+  const ready = dataMode !== "unconfigured";
+  return NextResponse.json(
+    { service: "NutriCare Web", status: ready ? "ok" : "unavailable", dataMode },
+    { status: ready ? 200 : 503 },
+  );
 }

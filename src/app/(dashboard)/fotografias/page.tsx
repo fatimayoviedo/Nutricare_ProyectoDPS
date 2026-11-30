@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import { Check, ImageIcon, MessageSquareText, UserRoundCheck } from "lucide-react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -27,6 +28,7 @@ const mealLabels: Record<string, string> = {
 };
 
 function MealPhotoReviewContent() {
+  const revision = useCloudRevision('photos', 'patients');
   const searchParams = useSearchParams();
   const requestedStatus = searchParams.get("estado");
   const [photos, setPhotos] = useState<ReviewPhoto[]>([]);
@@ -57,7 +59,7 @@ function MealPhotoReviewContent() {
       .catch(() => setError("No fue posible cargar las fotografías de seguimiento."))
       .finally(() => setLoading(false));
     return () => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); };
-  }, []);
+  }, [revision]);
 
   const filteredPhotos = useMemo(() => photos.filter((photo) => {
     const matchesPatient = patientFilter === "all" || photo.patientId === patientFilter;

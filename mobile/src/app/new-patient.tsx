@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +13,8 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { usePatients } from '@/context/PatientContext';
 import { patientSchema, type PatientInputValues, type PatientValues } from '@/schemas/patient';
+import type { PatientRecord } from '@/types/patient';
+import { LoadingScreen } from '@/components/ui/LoadingScreen';
 
 const sexOptions = [
   { value: 'female' as const, label: 'Mujer' },
@@ -21,20 +23,32 @@ const sexOptions = [
 ];
 
 export default function NewPatientScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user, isReady: authReady } = useAuth();
+  const { patients, isReady } = usePatients();
+  if (!authReady || (id && !isReady)) return <LoadingScreen />;
+  if (user?.role !== 'nutritionist') return <Redirect href="/" />;
+  const patient = id ? patients.find(item => item.id === id) : undefined;
+  if (id && !patient) return <Redirect href="/patients" />;
+  return <PatientEditor key={id ?? 'new'} patient={patient} />;
+}
+
+function PatientEditor({ patient }: { patient?: PatientRecord }) {
   const router = useRouter();
   const { user } = useAuth();
   const { addPatient } = usePatients();
   const [saved, setSaved] = useState(false);
   const { control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<PatientInputValues, unknown, PatientValues>({
     resolver: zodResolver(patientSchema),
-    defaultValues: { name: '', email: '', birthDate: '', heightCm: '168', sex: 'female', goal: '' },
+    defaultValues: { name: patient?.name ?? '', email: patient?.email ?? '', birthDate: patient?.birthDate ?? '', heightCm: String(patient?.heightCm ?? 168), sex: patient?.sex ?? 'female', goal: patient?.goal ?? '' },
   });
 
   if (!user || user.role !== 'nutritionist') return <Redirect href="/" />;
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      await addPatient(values);
+      await addPatient(values, patient?.id);
+      if (patient) { router.replace('/patients'); return; }
       setSaved(true);
     } catch (error) {
       setError('root', { message: error instanceof Error ? error.message : 'No fue posible registrar al paciente.' });
@@ -43,11 +57,11 @@ export default function NewPatientScreen() {
 
   return (
     <Screen><BrandHeader role={user.role} />
-      <Text onPress={() => router.back()} style={styles.back}>← Mis pacientes</Text>
-      <Text style={styles.title}>Nuevo paciente</Text><Text style={styles.subtitle}>Crea un expediente básico. El paciente debe ser mayor de edad.</Text>
+      <Text onPress={() => router.replace('/patients')} style={styles.back}>← Mis pacientes</Text>
+      <Text style={styles.title}>{patient ? 'Editar expediente' : 'Nuevo paciente'}</Text><Text style={styles.subtitle}>El paciente debe ser mayor de edad.</Text>
       <View style={styles.form}>
         <Controller control={control} name="name" render={({ field }) => <FormField label="Nombre completo" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} autoComplete="name" error={errors.name?.message} />} />
-        <Controller control={control} name="email" render={({ field }) => <FormField label="Correo electrónico" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} keyboardType="email-address" autoCapitalize="none" autoComplete="email" error={errors.email?.message} />} />
+        <Controller control={control} name="email" render={({ field }) => <FormField label="Correo electrónico" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!patient} error={errors.email?.message} />} />
         <Text style={styles.accountHelp}>Este correo vincula el expediente con la cuenta del paciente. El paciente debe crear su cuenta con este mismo correo y verificarlo para acceder.</Text>
         <Controller control={control} name="birthDate" render={({ field }) => <BirthDatePicker value={field.value} onChange={field.onChange} error={errors.birthDate?.message} />} />
         <Controller control={control} name="heightCm" render={({ field }) => <FormField label="Estatura (cm)" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="Ej. 168" error={errors.heightCm?.message} />} />
@@ -56,7 +70,7 @@ export default function NewPatientScreen() {
         <Controller control={control} name="sex" render={({ field }) => <View style={styles.options}>{sexOptions.map((option) => <Pressable key={option.value} onPress={() => field.onChange(option.value)} style={[styles.option, field.value === option.value && styles.optionActive]}><Text style={[styles.optionText, field.value === option.value && styles.optionTextActive]}>{option.label}</Text></Pressable>)}</View>} />
         <Controller control={control} name="goal" render={({ field }) => <FormField label="Objetivo principal" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} placeholder="Ej. Mejorar hábitos de alimentación" error={errors.goal?.message} />} />
         {errors.root?.message ? <Text style={styles.error}>{errors.root.message}</Text> : null}
-        <PrimaryButton label="Guardar paciente" onPress={() => void onSubmit()} loading={isSubmitting} />
+        <PrimaryButton label={patient ? 'Guardar cambios' : 'Guardar paciente'} onPress={() => void onSubmit()} loading={isSubmitting} />
       </View>
       <Modal transparent visible={saved} animationType="fade" onRequestClose={() => setSaved(false)}><View style={styles.backdrop}><View style={styles.dialog}><Text style={styles.successIcon}>✓</Text><Text style={styles.dialogTitle}>Expediente guardado</Text><Text style={styles.dialogText}>El paciente debe crear su cuenta en NutriCare con este mismo correo y verificarlo. Si ya tiene cuenta, puede usarla.</Text><PrimaryButton label="Volver a pacientes" onPress={() => { setSaved(false); router.back(); }} /></View></View></Modal>
     </Screen>

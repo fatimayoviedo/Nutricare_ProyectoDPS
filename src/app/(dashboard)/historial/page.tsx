@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,6 +18,7 @@ import { getErrorMessage } from '@/utils/errorHandler';
 const labels: Record<RecordKind,string> = {patients:'Pacientes',measurements:'Mediciones',consultations:'Consultas',plans:'Planes',photos:'Fotografías',habits:'Hábitos diarios'};
 const destinations: Record<RecordKind,string> = {patients:'/pacientes',measurements:'/progreso',consultations:'/consultas',plans:'/planes',photos:'/comidas',habits:'/dashboard'};
 export default function HistoryPage() {
+  const revision = useCloudRevision();
   const {user} = useAuth();
   const [records, setRecords] = useState<CloudRecord[]>([]);
   const [kind, setKind] = useState('all');
@@ -32,7 +34,7 @@ export default function HistoryPage() {
   useEffect(() => {
     const operation = isFirebaseConfigured ? listCloudRecords(undefined,true) : Promise.resolve([]);
     operation.then(setRecords).catch(cause => setError(getErrorMessage(cause))).finally(() => setLoading(false));
-  }, []);
+  }, [revision]);
   const patients = new Map(records.filter(item => item.kind === 'patients').map(item => [item.id, decodeRecord<{name:string}>(item).name]));
   const filtered = records.filter(item => (kind === 'all' || item.kind === kind) && (status === 'all' || item.archived === (status === 'archived')) && `${patients.get(item.patientId) ?? ''} ${item.patientEmail} ${item.createdAt} ${item.payload.slice(0,500)}`.toLowerCase().includes(search.toLowerCase())).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
   return <>

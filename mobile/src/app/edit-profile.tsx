@@ -5,7 +5,6 @@ import { Controller, useForm } from 'react-hook-form';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BrandHeader } from '@/components/ui/BrandHeader';
-import { BirthDatePicker } from '@/components/ui/BirthDatePicker';
 import { FormField } from '@/components/ui/FormField';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { Screen } from '@/components/ui/Screen';
@@ -19,14 +18,14 @@ export default function EditProfileScreen() {
   const [saved, setSaved] = useState(false);
   const { control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
-    values: { name: user?.name ?? '', birthDate: user?.birthDate ?? '' },
+    values: { name: user?.name ?? '' },
   });
 
   if (!user) return <Redirect href="/login" />;
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      await updateProfile({ name: values.name, birthDate: user.role === 'patient' ? values.birthDate : undefined });
+      await updateProfile({ name: values.name, birthDate: user.birthDate });
       setSaved(true);
     } catch (error) {
       setError('root', { message: error instanceof Error ? error.message : 'No fue posible actualizar el perfil.' });
@@ -40,7 +39,7 @@ export default function EditProfileScreen() {
       <View style={styles.form}>
         <Controller control={control} name="name" render={({ field }) => <FormField label="Nombre completo" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} autoComplete="name" error={errors.name?.message} />} />
         <FormField label="Correo electrónico" value={user.email} editable={false} style={styles.disabledField} />
-        {user.role === 'patient' ? <Controller control={control} name="birthDate" render={({ field }) => <BirthDatePicker value={field.value ?? ''} onChange={field.onChange} error={errors.birthDate?.message} />} /> : null}
+        {user.role === 'patient' ? <Text style={styles.disabledField}>La fecha de nacimiento se consulta en el expediente.</Text> : null}
         {errors.root?.message ? <Text style={styles.error}>{errors.root.message}</Text> : null}
         <PrimaryButton label="Guardar cambios" onPress={() => void onSubmit()} loading={isSubmitting} />
       </View>

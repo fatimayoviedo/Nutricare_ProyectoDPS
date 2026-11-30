@@ -47,7 +47,7 @@ export function PatientForm({ patientId }: { patientId?: string }) {
       <Input label="Nombre completo" error={errors.name?.message} {...register("name")} />
       <Input label="Correo electrónico" readOnly={Boolean(patientId)} type="email" error={errors.email?.message} {...register("email")} />
       <Input label="Fecha de nacimiento" type="date" error={errors.dateOfBirth?.message} {...register("dateOfBirth")} />
-      <Select label="Sexo" error={errors.sex?.message} {...register("sex")}><option value="female">Mujer</option><option value="male">Hombre</option></Select>
+      <Select label="Sexo" error={errors.sex?.message} {...register("sex")}><option value="female">Mujer</option><option value="male">Hombre</option><option value="other">Otro</option></Select>
       <Input label="Estatura (cm)" type="number" step="0.1" error={errors.heightCm?.message} {...register("heightCm", { valueAsNumber: true })} />
       <Input label="Objetivo principal" error={errors.objective?.message} {...register("objective")} />
       <Select label="Estado" error={errors.status?.message} {...register("status")}><option value="active">Activo</option><option value="inactive">Inactivo</option></Select>

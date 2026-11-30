@@ -11,7 +11,7 @@ export function FormField({ label, error, password, style, ...props }: FormField
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
       <View style={[styles.inputRow, error ? styles.inputError : null]}>
-        <TextInput style={[styles.input, style]} placeholderTextColor={colors.inkMuted} secureTextEntry={password && !visible} {...props} />
+        <TextInput accessibilityLabel={label} style={[styles.input, style]} placeholderTextColor={colors.inkMuted} secureTextEntry={password && !visible} {...props} />
         {password ? (
           <Pressable
             accessibilityRole="button"

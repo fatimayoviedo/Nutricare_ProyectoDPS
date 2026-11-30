@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import { Activity, CheckCircle2, Dumbbell, Gauge, Percent, Target, TrendingDown, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -14,6 +15,7 @@ import type { Measurement, Patient } from "@/types";
 import { getErrorMessage } from "@/utils/errorHandler";
 
 export function ProgressOverview() {
+  const revision = useCloudRevision('measurements', 'patients');
   const { user } = useAuth();
   const isNutritionist = user?.role === "nutritionist";
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
@@ -27,7 +29,7 @@ export function ProgressOverview() {
       .then(([measurementData, patientData]) => { setMeasurements(measurementData); setPatients(patientData); if (!isNutritionist) setSelectedPatientId(patientData[0]?.id ?? "all"); })
       .catch((cause: unknown) => setError(getErrorMessage(cause)))
       .finally(() => setLoading(false));
-  }, [isNutritionist]);
+  }, [revision, isNutritionist]);
 
   const selectedPatient = patients.find((patient) => patient.id === selectedPatientId);
   const patientMeasurements = useMemo(() => measurements.filter((item) => item.patientId === selectedPatientId).toSorted((a, b) => a.date.localeCompare(b.date)), [measurements, selectedPatientId]);
