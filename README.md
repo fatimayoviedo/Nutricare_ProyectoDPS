@@ -36,4 +36,3 @@ Desde la raíz del repositorio, con Node.js y pnpm instalados, ejecuta `pnpm ins
 | La app Expo en el navegador, en `http://localhost:8082` | `pnpm --filter mobile web:8082` |
 | Una compilación de desarrollo en Android | `pnpm --filter mobile android` |
 
-El acceso con Google en Android requiere registrar en Firebase la huella SHA-1 de la compilación instalada. La [guía web](docs/WEB-FIREBASE.md) y la [guía móvil](mobile/README-FIREBASE.md) explican la configuración y las pruebas paso a paso.
