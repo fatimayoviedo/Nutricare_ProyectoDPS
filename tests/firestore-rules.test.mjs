@@ -46,11 +46,14 @@ test('profiles are private and roles immutable',async()=>{
   await assertSucceeds(setDoc(ref,{id:'nutritionist',name:'Prueba',email:'nutritionist@example.com',role:'nutritionist'}));
   await assertFails(getDoc(doc(patient,'users','nutritionist')));
   await assertFails(updateDoc(ref,{role:'patient'}));
+  await assertFails(deleteDoc(ref));
+  await assertFails(setDoc(doc(stranger,'users','nutritionist'),{id:'nutritionist',name:'Prueba',email:'nutritionist@example.com',role:'patient'}));
   await assertFails(updateDoc(ref,{isAdmin:true}));
 });
 test('preferences belong to their user and reject schema pollution',async()=>{
   await assertSucceeds(setDoc(doc(patient,'settings','patient'),{readNotifications:'[]'}));
   await assertFails(getDoc(doc(stranger,'settings','patient')));
+  await assertFails(updateDoc(doc(stranger,'settings','patient'),{readNotifications:'["otro"]'}));
   await assertFails(updateDoc(doc(patient,'settings','patient'),{isAdmin:true}));
 });
 test('archive retains history and prevents later changes',async()=>{

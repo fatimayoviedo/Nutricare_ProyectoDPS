@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -25,6 +26,7 @@ import { localDate } from '@/utils/localDate';
 const numberOrUndefined = (value: string) => value === "" ? undefined : Number(value);
 
 export function MeasurementManager() {
+  const revision = useCloudRevision('measurements', 'patients');
   const { user } = useAuth();
   const isNutritionist = user?.role === "nutritionist";
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
@@ -52,7 +54,7 @@ export function MeasurementManager() {
       .then(([measurementData, patientData]) => { setMeasurements(measurementData); setPatients(patientData); })
       .catch((cause: unknown) => setError(getErrorMessage(cause)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [revision]);
 
   useEffect(() => {
     if (formPatient) setValue("heightCm", formPatient.heightCm);
@@ -109,7 +111,7 @@ export function MeasurementManager() {
           <Select label="Paciente" error={errors.patientId?.message} {...register("patientId")}><option value="">Selecciona un paciente</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name}</option>)}</Select>
           <Input label="Fecha" type="date" error={errors.date?.message} {...register("date")} />
           <Select label="Modalidad de medición" error={errors.measurementMode?.message} {...register("measurementMode")}><option value="office">Consultorio · báscula especializada</option><option value="remote">En línea · medidas tomadas por el paciente</option></Select>
-          {formPatient ? <div className="grid gap-2 rounded-2xl bg-[var(--surface-muted)] p-4 text-sm sm:col-span-2 sm:grid-cols-3 xl:col-span-3"><p><span className="text-[var(--ink-muted)]">Edad calculada</span><br /><strong>{calculateAge(formPatient.dateOfBirth)} años</strong></p><p><span className="text-[var(--ink-muted)]">Sexo</span><br /><strong>{formPatient.sex === "female" ? "Mujer" : "Hombre"}</strong></p><p><span className="text-[var(--ink-muted)]">Estatura</span><br /><strong>{formPatient.heightCm} cm</strong></p></div> : null}
+          {formPatient ? <div className="grid gap-2 rounded-2xl bg-[var(--surface-muted)] p-4 text-sm sm:col-span-2 sm:grid-cols-3 xl:col-span-3"><p><span className="text-[var(--ink-muted)]">Edad calculada</span><br /><strong>{calculateAge(formPatient.dateOfBirth)} años</strong></p><p><span className="text-[var(--ink-muted)]">Sexo</span><br /><strong>{formPatient.sex === "female" ? "Mujer" : formPatient.sex === "male" ? "Hombre" : "Otro"}</strong></p><p><span className="text-[var(--ink-muted)]">Estatura</span><br /><strong>{formPatient.heightCm} cm</strong></p></div> : null}
           <input type="hidden" {...register("heightCm", { valueAsNumber: true })} />
           <Input label="Peso (kg)" type="number" step="0.1" error={errors.weightKg?.message} {...register("weightKg", { valueAsNumber: true })} />
           {measurementMode === "office" ? <>

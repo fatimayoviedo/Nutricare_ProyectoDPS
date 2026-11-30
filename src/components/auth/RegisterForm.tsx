@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -14,9 +13,9 @@ import { registerSchema, type RegisterFormValues } from "@/schemas/authSchema";
 import { getErrorMessage } from "@/utils/errorHandler";
 
 export function RegisterForm() {
-  const router = useRouter();
-  const { register: createAccount } = useAuth();
+  const { register: createAccount, loginWithGoogle } = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const {
     register,
     handleSubmit,
@@ -29,17 +28,31 @@ export function RegisterForm() {
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);
     try {
-      await createAccount({
+      const verificationEmailSent = await createAccount({
         name: values.name,
         email: values.email,
         password: values.password,
         role: values.role,
       });
-      router.push("/dashboard");
+      window.location.replace(values.role === "patient"
+        ? `/dashboard?verification=${verificationEmailSent ? "sent" : "retry"}`
+        : "/dashboard");
     } catch (error) {
       setSubmitError(getErrorMessage(error));
     }
   });
+
+  async function registerWithGoogle() {
+    setSubmitError(null);
+    setGoogleLoading(true);
+    try {
+      const profile = await loginWithGoogle();
+      window.location.replace(profile.needsRoleSelection ? "/seleccionar-rol" : "/dashboard");
+    } catch (error) {
+      setSubmitError(getErrorMessage(error));
+      setGoogleLoading(false);
+    }
+  }
 
   return (
     <div>
@@ -58,8 +71,13 @@ export function RegisterForm() {
           <Input label="Contraseña" type="password" autoComplete="new-password" error={errors.password?.message} {...register("password")} />
           <Input label="Confirmar" type="password" autoComplete="new-password" error={errors.confirmPassword?.message} {...register("confirmPassword")} />
         </div>
-        <Button type="submit" fullWidth disabled={isSubmitting}>{isSubmitting ? "Creando cuenta..." : "Crear cuenta"}</Button>
+        <Button type="submit" fullWidth disabled={isSubmitting || googleLoading}>{isSubmitting ? "Creando cuenta..." : "Crear cuenta"}</Button>
       </form>
+      <div className="mt-4">
+        <Button type="button" variant="secondary" fullWidth disabled={isSubmitting || googleLoading} onClick={() => void registerWithGoogle()}>
+          {googleLoading ? "Conectando con Google..." : "Continuar con Google"}
+        </Button>
+      </div>
       <p className="mt-6 text-center text-sm text-[var(--ink-muted)]">¿Ya tienes cuenta? <Link className="font-bold text-[var(--primary)]" href="/login">Inicia sesión</Link></p>
     </div>
   );

@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
   EmailAuthProvider,
   reauthenticateWithCredential,
+  linkWithCredential,
   sendEmailVerification,
   getAuth,
   onAuthStateChanged,
@@ -16,7 +17,7 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import {doc,getDoc,setDoc,runTransaction,} from "firebase/firestore";
 import { firebaseApp } from "@/lib/firebase/firebase";
 import { isFirebaseConfigured } from "@/lib/firebase/firebase";
 import { firestore } from "@/lib/firebase/firestore";
@@ -116,28 +117,53 @@ async function withTimeout<T>(operation: Promise<T>, message: string): Promise<T
   }
 }
 
+
 async function toProfile(user: User): Promise<UserProfile> {
-  if (firestore) {
-    const snapshot = await withTimeout(getDoc(doc(firestore, "users", user.uid)), "No se pudo consultar el perfil. Revisa la conexión con Firestore y vuelve a intentarlo.");
-    if (snapshot.exists()) {
-      const data = snapshot.data() as { name?: string; role?: UserRole };
-      return {
-        id: user.uid,
-        name: data.name ?? user.displayName ?? "Usuario",
-        email: user.email ?? "",
-        role: data.role ?? "patient",
-        photoUrl: user.photoURL ?? undefined,
-      };
-    }
+  if (!firestore) {
+    throw new Error("Firestore no está configurado.");
   }
+
+  const ref = doc(firestore, "users", user.uid);
+
+  const snapshot = await withTimeout(
+    getDoc(ref),
+    "No se pudo consultar el perfil en Firestore."
+  );
+
+  // Usuario que ya tiene perfil registrado
+  if (snapshot.exists()) {
+    const data = snapshot.data();
+
+    if (
+      data.role !== "patient" &&
+      data.role !== "nutritionist"
+    ) {
+      throw new Error(
+        "El perfil no tiene un rol válido."
+      );
+    }
+
+    return {
+      id: user.uid,
+      name: data.name ?? user.displayName ?? "Usuario",
+      email: user.email ?? "",
+      role: data.role,
+      photoUrl: user.photoURL ?? undefined,
+      needsRoleSelection: false,
+    };
+  }
+
+  // Cuenta autenticada, pero sin perfil en Firestore
   return {
     id: user.uid,
     name: user.displayName ?? "Usuario",
     email: user.email ?? "",
-    role: "patient",
+    role: "patient", // Valor interno provisional
     photoUrl: user.photoURL ?? undefined,
+    needsRoleSelection: true,
   };
 }
+
 
 export const authService = {
   async sendVerification(): Promise<void> {
@@ -152,23 +178,64 @@ export const authService = {
     await user.getIdToken(true);
     if (!user.emailVerified) throw new Error('Abre primero el enlace de verificación enviado a tu correo.');
   },
-  async loginWithGoogle(): Promise<UserProfile> {
-    const credential = await signInWithPopup(requireAuth(), new GoogleAuthProvider());
-    if (!firestore) throw new Error("Firestore no está configurado.");
-    const ref = doc(firestore, "users", credential.user.uid);
-    const snapshot = await withTimeout(getDoc(ref), "No se pudo consultar el perfil en Firestore.");
-    if (!snapshot.exists()) {
-      const profile: UserProfile = {
-        id: credential.user.uid,
-        name: credential.user.displayName || "Usuario",
-        email: credential.user.email || "",
-        role: "patient",
-      };
-      await withTimeout(setDoc(ref, profile), "No se pudo guardar el perfil en Firestore.");
-      return profile;
-    }
-    return toProfile(credential.user);
-  },
+
+async loginWithGoogle(): Promise<UserProfile> {
+  const credential = await signInWithPopup(
+    requireAuth(),
+    new GoogleAuthProvider()
+  );
+
+  return await toProfile(credential.user);
+},
+
+
+async completeGoogleProfile(
+  role: UserRole
+): Promise<UserProfile> {
+  const currentUser = requireAuth().currentUser;
+
+  if (!currentUser || !firestore) {
+    throw new Error("Debes iniciar sesión primero.");
+  }
+
+  if (!currentUser.email) {
+    throw new Error(
+      "La cuenta no tiene un correo electrónico válido."
+    );
+  }
+
+  if (role !== "patient" && role !== "nutritionist") {
+    throw new Error("Selecciona un tipo de usuario válido.");
+  }
+
+  const ref = doc(firestore, "users", currentUser.uid);
+
+  const profile = {
+    id: currentUser.uid,
+    name: currentUser.displayName?.trim() ||
+      currentUser.email.split("@")[0],
+    email: currentUser.email.toLowerCase(),
+    role,
+  };
+
+  await withTimeout(
+    runTransaction(firestore, async (transaction) => {
+      const snapshot = await transaction.get(ref);
+
+      // Nunca sobrescribir un perfil ya existente.
+      if (snapshot.exists()) {
+        return;
+      }
+
+      transaction.set(ref, profile);
+    }),
+    "No se pudo guardar el tipo de cuenta."
+  );
+
+  // Leer el perfil definitivo desde Firestore.
+  return await toProfile(currentUser);
+},
+
   async login(email: string, password: string): Promise<UserProfile> {
     if (!isFirebaseConfigured) {
       const account = readLocalAccounts().find(
@@ -182,7 +249,7 @@ export const authService = {
     return toProfile(credential.user);
   },
 
-  async register(input: RegisterInput): Promise<UserProfile> {
+  async register(input: RegisterInput): Promise<{ profile: UserProfile; verificationEmailSent: boolean }> {
     if (!isFirebaseConfigured) {
       const accounts = readLocalAccounts();
       if (accounts.some((item) => item.profile.email.toLowerCase() === input.email.trim().toLowerCase())) {
@@ -197,7 +264,7 @@ export const authService = {
       accounts.push({ profile, password: input.password });
       window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
       saveLocalSession(profile);
-      return profile;
+      return { profile, verificationEmailSent: false };
     }
     const credential = await withTimeout(createUserWithEmailAndPassword(
       requireAuth(),
@@ -218,7 +285,17 @@ export const authService = {
         throw new Error("La cuenta se creó, pero no se confirmó el guardado del perfil. No vuelvas a registrarte; revisa Firestore e inicia sesión con este correo.");
       }
     }
-    return profile;
+    let verificationEmailSent = input.role !== "patient";
+    if (input.role === "patient") {
+      try {
+        await withTimeout(sendEmailVerification(credential.user), "Firebase no confirmó el envío del correo de verificación.");
+        verificationEmailSent = true;
+      } catch {
+        // The account and profile already exist. Let the patient continue and retry from the dashboard.
+        verificationEmailSent = false;
+      }
+    }
+    return { profile, verificationEmailSent };
   },
 
   async logout(): Promise<void> {
@@ -282,7 +359,12 @@ export const authService = {
     const currentUser = requireAuth().currentUser;
     if (!currentUser) throw new Error("No hay una sesión activa.");
     if (!currentUser.email) throw new Error('La cuenta no tiene correo electrónico.');
-    if (!currentUser.providerData.some(provider => provider.providerId === 'password')) throw new Error('Esta cuenta usa Google. Puedes usar Recuperar acceso para establecer una contraseña.');
+    const hasPasswordProvider = currentUser.providerData.some(provider => provider.providerId === 'password');
+    if (!hasPasswordProvider) {
+      await linkWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, newPassword));
+      return;
+    }
+    if (!currentPassword) throw new Error('Ingresa tu contraseña actual.');
     await reauthenticateWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, currentPassword));
     await updatePassword(currentUser, newPassword);
   },

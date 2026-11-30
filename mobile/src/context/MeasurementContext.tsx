@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { NewOfficeMeasurement, OfficeMeasurement } from '@/types/measurement';
-import { decode, listMobileRecords, saveMobileRecord, cloudReady } from '@/lib/cloudRecords';
+import { decode, watchMobileRecords, saveMobileRecord, cloudReady } from '@/lib/cloudRecords';
+import { firebaseConfigured } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 
 const STORAGE_KEY = 'nutricare.mobile.office-measurements';
@@ -21,11 +22,19 @@ export function MeasurementProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    if (cloudReady() && user) {
-      listMobileRecords('measurements', user.role === 'patient' ? user.email : undefined)
-        .then((records) => setMeasurements(records.map((record) => decode<OfficeMeasurement>(record))))
-        .catch(() => setMeasurements([])).finally(() => setIsReady(true));
-      return;
+    if (firebaseConfigured) {
+      setMeasurements([]);
+      setIsReady(!user);
+      if (!user || !cloudReady()) return;
+      return watchMobileRecords('measurements', user.role === 'patient',
+        (records) => {
+          setMeasurements(records.map((record) => {
+            const measurement = decode<OfficeMeasurement>(record);
+            return { ...measurement, additionalMeasurements: measurement.additionalMeasurements ?? [] };
+          }));
+          setIsReady(true);
+        },
+        () => { setMeasurements([]); setIsReady(true); });
     }
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => setMeasurements(raw ? JSON.parse(raw) as OfficeMeasurement[] : []))
@@ -40,7 +49,7 @@ export function MeasurementProvider({ children }: { children: ReactNode }) {
       id: `measurement-${Date.now()}`,
       bmi: Math.round((input.weightKg / (heightMeters * heightMeters)) * 10) / 10,
     };
-    if (cloudReady()) { const record = await saveMobileRecord('measurements', measurement as unknown as Record<string, unknown>); const saved = decode<OfficeMeasurement>(record); setMeasurements((current) => [saved, ...current]); return saved; }
+    if (firebaseConfigured) { return decode<OfficeMeasurement>(await saveMobileRecord('measurements', { ...measurement, measurementMode: 'office' })); }
     const next = [...measurements, measurement];
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     setMeasurements(next);

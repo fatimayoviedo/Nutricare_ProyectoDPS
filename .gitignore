@@ -7,6 +7,7 @@
 # testing and builds
 /coverage
 /.next/
+/.next-nutricare*/
 /out/
 
 # production
@@ -42,3 +43,10 @@ serviceAccountKey.json
 # Excluir carpetas de documentos y archivos temporales
 /output/
 /tmp/
+/Accesos-demo-NutriCare.txt
+/Defensa_NutriCare_Fatima_Oviedo.docx
+
+# Herramientas locales de desarrollo
+/.agents/
+/.codex/
+/skills-lock.json

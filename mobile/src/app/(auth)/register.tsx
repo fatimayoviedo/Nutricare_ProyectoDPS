@@ -34,14 +34,14 @@ export default function RegisterScreen() {
           <View style={styles.roleGroup}>
             <Text style={styles.label}>Tipo de cuenta</Text>
             <View style={styles.roleRow}>
-              {(['patient', 'nutritionist'] as const).map((role) => <Pressable key={role} onPress={() => field.onChange(role)} style={[styles.roleOption, field.value === role && styles.roleActive]}><Text style={[styles.roleText, field.value === role && styles.roleTextActive]}>{role === 'patient' ? 'Paciente' : 'Nutricionista'}</Text></Pressable>)}
+              {(['patient', 'nutritionist'] as const).map((role) => <Pressable key={role} accessibilityRole="radio" accessibilityState={{ checked: field.value === role }} onPress={() => field.onChange(role)} style={[styles.roleOption, field.value === role && styles.roleActive]}><Text style={[styles.roleText, field.value === role && styles.roleTextActive]}>{role === 'patient' ? 'Paciente' : 'Nutricionista'}</Text></Pressable>)}
             </View>
           </View>
         )} />
         <Controller control={control} name="password" render={({ field }) => <FormField label="Contraseña" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} password autoComplete="new-password" error={errors.password?.message} />} />
         <Controller control={control} name="confirmPassword" render={({ field }) => <FormField label="Confirmar contraseña" value={field.value} onBlur={field.onBlur} onChangeText={field.onChange} password autoComplete="new-password" error={errors.confirmPassword?.message} />} />
         <Controller control={control} name="acceptTerms" render={({ field }) => (
-          <Pressable onPress={() => field.onChange(!field.value)} style={styles.termsRow}><View style={[styles.checkbox, field.value && styles.checkboxActive]}>{field.value ? <Text style={styles.check}>✓</Text> : null}</View><Text style={styles.termsText}>Acepto el tratamiento responsable de mis datos.</Text></Pressable>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: field.value }} onPress={() => field.onChange(!field.value)} style={styles.termsRow}><View style={[styles.checkbox, field.value && styles.checkboxActive]}>{field.value ? <Text style={styles.check}>✓</Text> : null}</View><Text style={styles.termsText}>Acepto el tratamiento responsable de mis datos.</Text></Pressable>
         )} />
         {errors.acceptTerms?.message ? <Text style={styles.error}>{errors.acceptTerms.message}</Text> : null}
         {errors.root?.message ? <Text style={styles.submitError}>{errors.root.message}</Text> : null}

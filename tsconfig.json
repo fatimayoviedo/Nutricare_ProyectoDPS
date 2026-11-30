@@ -35,7 +35,19 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next-test/types/**/*.ts",
-    ".next-test/dev/types/**/*.ts"
+    ".next-test/dev/types/**/*.ts",
+    ".next-nutricare-clean/types/**/*.ts",
+    ".next-nutricare-clean/dev/types/**/*.ts",
+    ".next-nutricare-mail/types/**/*.ts",
+    ".next-nutricare-mail/dev/types/**/*.ts",
+    ".next-nutricare-authlink/types/**/*.ts",
+    ".next-nutricare-authlink/dev/types/**/*.ts",
+    ".next-nutricare-onboarding/types/**/*.ts",
+    ".next-nutricare-onboarding/dev/types/**/*.ts",
+    ".next-nutricare-preparacion/types/**/*.ts",
+    ".next-nutricare-preparacion/dev/types/**/*.ts",
+    ".next-nutricare-fase2/types/**/*.ts",
+    ".next-nutricare-fase2/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

@@ -1,32 +1,89 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-
+import { StyleSheet, Text, View } from 'react-native';
 import { BrandHeader } from '@/components/ui/BrandHeader';
 import { BirthDatePicker } from '@/components/ui/BirthDatePicker';
 import { FormField } from '@/components/ui/FormField';
+import { LoadingScreen } from '@/components/ui/LoadingScreen';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { Screen } from '@/components/ui/Screen';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import { colors, radius, spacing } from '@/constants/theme';
-import { useAppointments } from '@/context/AppointmentContext';
+import { colors, spacing } from '@/constants/theme';
+import { usePatients } from '@/context/PatientContext';
+import { useAppointments, type Appointment } from '@/context/AppointmentContext';
 import { useAuth } from '@/context/AuthContext';
+import { localDateKey } from '@/lib/careData';
 
-const now = new Date();
-const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-function toTwentyFourHour(clock: string, period: 'AM' | 'PM') {
-  const [rawHour, minute] = clock.split(':').map(Number);
-  const hour = period === 'AM' ? rawHour % 12 : (rawHour % 12) + 12;
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-}
+const statuses = [
+  { value: 'scheduled', label: 'Programada' },
+  { value: 'completed', label: 'Completada' },
+  { value: 'cancelled', label: 'Cancelada' },
+] as const;
 
 export default function NewAppointmentScreen() {
-  const router = useRouter(); const { user } = useAuth(); const { addAppointment } = useAppointments();
-  const [name, setName] = useState(''); const [date, setDate] = useState(today); const [clock, setClock] = useState('10:30'); const [period, setPeriod] = useState<'AM' | 'PM'>('AM'); const [periodOpen, setPeriodOpen] = useState(false); const [reason, setReason] = useState(''); const [saved, setSaved] = useState(false); const [error, setError] = useState('');
-  if (!user || user.role !== 'nutritionist') return <Redirect href="/" />;
-  async function save() { if (!name.trim() || !date || !/^(0?[1-9]|1[0-2]):[0-5]\d$/.test(clock)) { setError('Selecciona la fecha e ingresa una hora válida entre 01:00 y 12:59.'); return; } setError(''); await addAppointment({ name: name.trim(), date, time: toTwentyFourHour(clock, period), reason: reason.trim() }); setSaved(true); }
-  return <Screen><BrandHeader role={user.role} /><Pressable onPress={() => router.back()}><Text style={styles.back}>← Agenda</Text></Pressable><Text style={styles.title}>Nueva consulta</Text><Text style={styles.subtitle}>Programa una cita para cualquier fecha disponible.</Text><SurfaceCard style={styles.form}><FormField label="Paciente" value={name} onChangeText={setName} placeholder="Nombre completo" /><BirthDatePicker label="Fecha de la consulta" value={date} onChange={setDate} fallbackYear={now.getFullYear()} /><View><Text style={styles.fieldLabel}>Hora</Text><View style={styles.timeRow}><View style={styles.clockField}><FormField label="" value={clock} onChangeText={setClock} placeholder="10:30" /></View><Pressable style={styles.periodButton} onPress={() => setPeriodOpen((open) => !open)}><Text style={styles.periodText}>{period} ⌄</Text></Pressable></View>{periodOpen ? <View style={styles.periodDropdown}>{(['AM', 'PM'] as const).map((option) => <Pressable key={option} style={[styles.periodOption, period === option && styles.periodOptionActive]} onPress={() => { setPeriod(option); setPeriodOpen(false); }}><Text style={styles.periodText}>{option}</Text></Pressable>)}</View> : null}</View><FormField label="Motivo" value={reason} onChangeText={setReason} placeholder="Control nutricional" />{error ? <Text style={styles.error}>{error}</Text> : null}<PrimaryButton label="Guardar consulta" onPress={() => void save()} /></SurfaceCard><Modal transparent visible={saved} animationType="fade"><View style={styles.backdrop}><View style={styles.dialog}><Text style={styles.icon}>✓</Text><Text style={styles.dialogTitle}>Consulta guardada</Text><Text style={styles.dialogText}>La consulta del {date} a las {clock} {period} ya aparece en la agenda.</Text><PrimaryButton label="Volver a la agenda" onPress={() => { setSaved(false); router.back(); }} /></View></View></Modal></Screen>;
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user, isReady } = useAuth();
+  const { appointments, isReady: agendaReady } = useAppointments();
+  if (!isReady || (id && !agendaReady)) return <LoadingScreen />;
+  if (user?.role !== 'nutritionist') return <Redirect href="/" />;
+  const appointment = id ? appointments.find(item => item.id === id) : undefined;
+  if (id && !appointment) return <Redirect href="/appointments" />;
+  return <AppointmentEditor key={id ?? 'new'} appointment={appointment} />;
 }
 
-const styles = StyleSheet.create({ back: { color: colors.primary, fontWeight: '800', marginBottom: spacing.lg }, title: { color: colors.ink, fontSize: 31, fontWeight: '900' }, subtitle: { color: colors.inkMuted, marginTop: spacing.sm }, form: { gap: spacing.lg, marginTop: spacing.xl }, fieldLabel: { color: colors.ink, fontSize: 13, fontWeight: '700', marginBottom: 7 }, timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }, clockField: { flex: 1 }, periodButton: { width: 92, minHeight: 54, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, periodText: { color: colors.primaryDark, fontWeight: '800' }, periodDropdown: { width: 92, alignSelf: 'flex-end', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface, marginTop: spacing.xs }, periodOption: { paddingVertical: spacing.md, alignItems: 'center' }, periodOptionActive: { backgroundColor: colors.primarySoft }, error: { color: colors.danger }, backdrop: { flex: 1, backgroundColor: 'rgba(23,53,46,.48)', justifyContent: 'center', padding: spacing.xl }, dialog: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.md }, icon: { alignSelf: 'center', fontSize: 28, color: colors.primary, fontWeight: '900' }, dialogTitle: { textAlign: 'center', fontSize: 22, fontWeight: '900', color: colors.ink }, dialogText: { textAlign: 'center', color: colors.inkMuted } });
+function AppointmentEditor({ appointment }: { appointment?: Appointment }) {
+  const router = useRouter();
+  const { patients } = usePatients();
+  const { addAppointment } = useAppointments();
+  const [patientId, setPatientId] = useState(appointment?.patientId ?? '');
+  const [date, setDate] = useState(appointment?.date ?? localDateKey());
+  const [time, setTime] = useState(appointment?.time ?? '10:30');
+  const [reason, setReason] = useState(appointment?.notes ?? '');
+  const [type, setType] = useState(appointment?.type ?? 'Control nutricional');
+  const [mode, setMode] = useState<NonNullable<Appointment['mode']>>(appointment?.mode ?? 'Presencial');
+  const [status, setStatus] = useState<NonNullable<Appointment['status']>>(appointment?.status ?? 'scheduled');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const patient = patients.find(item => item.id === patientId);
+    if (!patient || !date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || type.trim().length < 3) {
+      setError('Selecciona el paciente y la fecha. Completa el tipo de consulta y una hora válida, por ejemplo 15:30.');
+      return;
+    }
+    setSaving(true); setError('');
+    try {
+      await addAppointment({ patientId, name: patient.name, date, time, reason: reason.trim(), type: type.trim(), mode, status }, appointment?.id);
+      router.replace('/appointments');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo guardar la consulta.');
+    } finally { setSaving(false); }
+  }
+
+  return <Screen><BrandHeader role="nutritionist" />
+    <PrimaryButton label="Volver a la agenda" variant="secondary" onPress={() => router.replace('/appointments')} />
+    <Text style={styles.title}>{appointment ? 'Editar consulta' : 'Nueva consulta'}</Text>
+    <SurfaceCard style={styles.form}>
+      <Text style={styles.label}>Paciente</Text>
+      {appointment ? <Text style={styles.label}>{appointment.name}</Text>
+        : patients.map(patient => <PrimaryButton key={patient.id} label={patient.name} variant={patientId === patient.id ? 'lime' : 'secondary'} onPress={() => setPatientId(patient.id)} />)}
+      <BirthDatePicker label="Fecha de la consulta" value={date} onChange={setDate} fallbackYear={new Date().getFullYear()} />
+      <FormField label="Hora (HH:MM)" value={time} onChangeText={setTime} placeholder="15:30" />
+      <FormField label="Tipo de consulta" value={type} onChangeText={setType} />
+      <FormField label="Notas de la consulta" value={reason} onChangeText={setReason} multiline />
+      <Text style={styles.label}>Modalidad</Text>
+      <View style={styles.form}>{(['Presencial', 'Videollamada'] as const).map(option => <PrimaryButton key={option} label={option} variant={mode === option ? 'lime' : 'secondary'} onPress={() => setMode(option)} />)}</View>
+      {appointment && <><Text style={styles.label}>Estado</Text>
+        <View style={styles.form}>{statuses.map(option => <PrimaryButton key={option.value} label={option.label} variant={status === option.value ? 'lime' : 'secondary'} onPress={() => setStatus(option.value)} />)}</View></>}
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <PrimaryButton label="Guardar consulta" onPress={() => void save()} loading={saving} />
+    </SurfaceCard>
+  </Screen>;
+}
+
+const styles = StyleSheet.create({
+  title: { color: colors.ink, fontSize: 29, fontWeight: '900', marginVertical: spacing.lg },
+  form: { gap: spacing.md },
+  label: { color: colors.ink, fontWeight: '800' },
+  error: { color: colors.danger },
+});

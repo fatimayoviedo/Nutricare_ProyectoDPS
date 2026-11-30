@@ -41,9 +41,14 @@ export default function ProfileScreen() {
       <SurfaceCard style={styles.details}>
         <Text style={styles.sectionTitle}>Información de la cuenta</Text>
         <View style={styles.detailRow}><Text style={styles.label}>Tipo de perfil</Text><Text style={styles.value}>{user.role === 'patient' ? 'Paciente' : 'Nutricionista'}</Text></View>
-        {user.role === 'patient' ? <><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Fecha de nacimiento</Text><Text style={styles.value}>{user.birthDate ?? 'Sin registrar'}</Text></View><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Nutricionista</Text><Text style={styles.value}>Licda. Fátima Oviedo</Text></View></> : <><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Pacientes activos</Text><Text style={styles.value}>{patients.length}</Text></View></>}
+        {user.role === 'patient' ? <><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Fecha de nacimiento</Text><Text style={styles.value}>{patients[0]?.birthDate || user.birthDate || 'Sin registrar'}</Text></View>{patients[0]?.goal ? <><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Objetivo del expediente</Text><Text style={styles.value}>{patients[0].goal}</Text></View></> : null}</> : <><View style={styles.separator} /><View style={styles.detailRow}><Text style={styles.label}>Pacientes activos</Text><Text style={styles.value}>{patients.filter(patient => patient.status !== 'inactive').length}</Text></View></>}
       </SurfaceCard>
-      <View style={styles.actions}><PrimaryButton label="Editar perfil" variant="secondary" onPress={() => router.push('/edit-profile')} /><PrimaryButton label="Cerrar sesión" onPress={() => setShowLogout(true)} /></View>
+      <View style={styles.actions}>
+        <PrimaryButton label="Editar perfil" variant="secondary" onPress={() => router.push('/edit-profile')} />
+        <PrimaryButton label="Preferencias de notificaciones" variant="secondary" onPress={() => router.push('/preferences')} />
+        <PrimaryButton label="Historial de registros" variant="secondary" onPress={() => router.push('/history')} />
+        <PrimaryButton label="Cerrar sesión" onPress={() => setShowLogout(true)} />
+      </View>
       <Modal transparent visible={showLogout} animationType="fade" onRequestClose={() => setShowLogout(false)}>
         <View style={styles.modalBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowLogout(false)} accessibilityLabel="Cerrar confirmación" />

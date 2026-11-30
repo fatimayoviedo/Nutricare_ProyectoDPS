@@ -21,8 +21,9 @@ function TabIcon({ route, color, focused }: { route: string; color: any; focused
 }
 
 export default function TabsLayout() {
-  const { user, isReady } = useAuth();
+  const { user, isReady, pendingGoogleProfile } = useAuth();
   if (!isReady) return <LoadingScreen />;
+  if (pendingGoogleProfile) return <Redirect href="/select-role" />;
   if (!user) return <Redirect href="/login" />;
 
   return (
@@ -35,7 +36,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="patients" options={{ title: 'Pacientes', href: user.role === 'nutritionist' ? undefined : null }} />
       <Tabs.Screen name="measurements" options={{ title: 'Medición', href: user.role === 'nutritionist' ? undefined : null }} />
       <Tabs.Screen name="plan" options={{ title: 'Planes' }} />
-      <Tabs.Screen name="progress" options={{ title: 'Progreso', href: user.role === 'patient' ? undefined : null }} />
+      <Tabs.Screen name="progress" options={{ title: 'Progreso' }} />
       <Tabs.Screen name="profile" options={{ title: 'Perfil' }} />
     </Tabs>
   );

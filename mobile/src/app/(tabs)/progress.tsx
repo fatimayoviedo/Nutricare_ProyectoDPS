@@ -8,23 +8,23 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useMeasurements } from '@/context/MeasurementContext';
 import { usePatients } from '@/context/PatientContext';
-import { weightHistory } from '@/data/demo';
+type WeightPoint = { id: string; date: string; weightKg: number };
 
 type Period = '6 meses' | '1 año' | 'Todo';
 const monthLabels = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 const periods: Period[] = ['6 meses', '1 año', 'Todo'];
 
-function WeightChart({ entries }: { entries: typeof weightHistory }) {
+function WeightChart({ entries }: { entries: WeightPoint[] }) {
   if (entries.length === 0) return <Text style={styles.noData}>Aún no hay mediciones para este periodo.</Text>;
   const min = Math.min(...entries.map((entry) => entry.weightKg));
   const max = Math.max(...entries.map((entry) => entry.weightKg));
   const range = max - min || 1;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chart}>
-      {entries.map(({ date, weightKg }) => {
+      {entries.map(({ id, date, weightKg }) => {
         const height = 42 + ((weightKg - min) / range) * 86;
         const month = date.slice(5, 7);
-        return <View key={date} style={styles.chartColumn}><Text style={styles.chartValue}>{weightKg}</Text><View style={[styles.bar, { height }]} /><Text style={styles.month}>{monthLabels[Number(month) - 1]}</Text></View>;
+        return <View key={id} style={styles.chartColumn}><Text style={styles.chartValue}>{weightKg}</Text><View style={[styles.bar, { height }]} /><Text style={styles.month}>{monthLabels[Number(month) - 1]}</Text></View>;
       })}
     </ScrollView>
   );
@@ -35,9 +35,9 @@ function PatientProgress() {
   const { patients } = usePatients();
   const { measurements } = useMeasurements();
   const [period, setPeriod] = useState<Period>('6 meses');
-  const patient = patients.find((item) => item.email.toLowerCase() === user?.email.toLowerCase());
-  const recorded = measurements.filter((item) => item.patientId === patient?.id).map((item) => ({ date: item.date, weightKg: item.weightKg }));
-  const allEntries = [...(user?.email === 'paciente@nutricare.com' ? weightHistory : []), ...recorded].sort((a, b) => a.date.localeCompare(b.date));
+  const linked = new Set(patients.filter((item) => item.email.toLowerCase() === user?.email.toLowerCase()).map((item) => item.id));
+  const recorded = measurements.filter((item) => linked.has(item.patientId)).map((item) => ({ id: item.id, date: item.date, weightKg: item.weightKg }));
+  const allEntries = recorded.sort((a, b) => a.date.localeCompare(b.date));
   const today = new Date();
   const cutoff = (monthsBack: number) => {
     const date = new Date(today.getFullYear(), today.getMonth() - monthsBack + 1, 1);
@@ -47,32 +47,40 @@ function PatientProgress() {
   const latest = entries.at(-1)?.weightKg ?? 0;
   const first = entries[0]?.weightKg ?? latest;
   const change = latest - first;
-  const latestMeasurement = measurements.filter((item) => item.patientId === patient?.id).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const latestMeasurement = measurements.filter((item) => linked.has(item.patientId)).sort((a, b) => b.date.localeCompare(a.date))[0];
   return (
     <>
       <Text style={styles.title}>Mi progreso</Text>
       <View style={styles.filter}>{periods.map((option) => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: period === option }} onPress={() => setPeriod(option)} style={[styles.filterOption, period === option && styles.filterSelected]}><Text style={[styles.filterText, period === option && styles.filterActive]}>{option}</Text></Pressable>)}</View>
       <SurfaceCard style={styles.chartCard}><View style={styles.sectionRow}><Text style={styles.cardTitle}>Peso</Text><Text style={styles.current}>{entries.length ? `${latest.toFixed(1)} kg` : '—'}</Text></View><WeightChart entries={entries} /></SurfaceCard>
-      {entries.length ? <View style={styles.statRow}><SurfaceCard style={styles.statCard}><Text style={styles.label}>Cambio en {period.toLowerCase()}</Text><Text style={styles.bigValue}>{change > 0 ? '+' : ''}{change.toFixed(1)} kg</Text></SurfaceCard><SurfaceCard style={styles.statCard}><Text style={styles.label}>Meta</Text><Text style={styles.bigValue}>65 kg</Text></SurfaceCard></View> : null}
-      {user?.email === 'paciente@nutricare.com' ? <View style={styles.positiveBox}><Text style={styles.positiveTitle}>Tendencia positiva</Text><Text style={styles.positiveText}>Tu avance se mantiene constante. Continúa con tus controles periódicos.</Text></View> : null}
-      {(latestMeasurement || user?.email === 'paciente@nutricare.com') ? <SurfaceCard><Text style={styles.cardTitle}>IMC de la última medición</Text><Text style={styles.bmi}>{latestMeasurement?.bmi ?? 24.2}</Text><Text style={styles.label}>{latestMeasurement ? `Registrado el ${latestMeasurement.date}` : 'Medición de septiembre de 2026'}</Text></SurfaceCard> : null}
+      {entries.length ? <View style={styles.statRow}><SurfaceCard style={styles.statCard}><Text style={styles.label}>Cambio en {period.toLowerCase()}</Text><Text style={styles.bigValue}>{change > 0 ? '+' : ''}{change.toFixed(1)} kg</Text></SurfaceCard></View> : null}
+      {latestMeasurement ? <SurfaceCard><Text style={styles.cardTitle}>IMC de la última medición</Text><Text style={styles.bmi}>{latestMeasurement.bmi}</Text><Text style={styles.label}>Registrado el {latestMeasurement.date}</Text></SurfaceCard> : null}
     </>
   );
 }
 
+
 function NutritionistProgress() {
-  const summaries = [
-    { name: 'Gerardo Peña', value: '−4.6 kg', note: 'Avance constante', tone: colors.primary },
-    { name: 'Ana Martínez', value: '−1.8 kg', note: 'Seguimiento al día', tone: colors.blue },
-    { name: 'Carlos López', value: '+0.4 kg', note: 'Requiere revisión', tone: colors.warning },
-  ];
-  return (
-    <>
-      <Text style={styles.title}>Estado de pacientes</Text><Text style={styles.intro}>Resumen de las mediciones y cambios más recientes.</Text>
-      <View style={styles.list}>{summaries.map((item) => <SurfaceCard key={item.name}><View style={styles.sectionRow}><View><Text style={styles.cardTitle}>{item.name}</Text><Text style={styles.label}>{item.note}</Text></View><Text style={[styles.change, { color: item.tone }]}>{item.value}</Text></View></SurfaceCard>)}</View>
-      <View style={styles.positiveBox}><Text style={styles.positiveTitle}>Resumen mensual</Text><Text style={styles.positiveText}>3 pacientes mejoraron sus indicadores y 1 necesita una revisión del plan.</Text></View>
-    </>
-  );
+  const { patients } = usePatients();
+  const { measurements } = useMeasurements();
+  const summaries = patients.flatMap((patient) => {
+    const entries = measurements.filter((item) => item.patientId === patient.id).sort((a, b) => b.date.localeCompare(a.date));
+    if (!entries.length) return [];
+    const change = entries.length > 1 ? entries[0].weightKg - entries[1].weightKg : null;
+    return [{ patient, current: entries[0], change }];
+  });
+  return <>
+    <Text style={styles.title}>Estado de pacientes</Text>
+    <Text style={styles.intro}>Último peso registrado y diferencia desde la medición anterior.</Text>
+    {!summaries.length ? <Text style={styles.noData}>Aún no hay mediciones de pacientes.</Text> : null}
+    <View style={styles.list}>{summaries.map(({ patient, current, change }) => <SurfaceCard key={patient.id}>
+      <View style={styles.sectionRow}>
+        <View><Text style={styles.cardTitle}>{patient.name}</Text><Text style={styles.label}>{current.date}</Text></View>
+        <Text style={styles.change}>{current.weightKg} kg</Text>
+      </View>
+      {change !== null ? <Text style={styles.label}>{change > 0 ? '+' : ''}{change.toFixed(1)} kg desde la medición anterior</Text> : null}
+    </SurfaceCard>)}</View>
+  </>;
 }
 
 export default function ProgressScreen() {

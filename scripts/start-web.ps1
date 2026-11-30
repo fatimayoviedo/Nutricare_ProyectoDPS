@@ -1,4 +1,4 @@
-param([switch]$Rebuild, [int]$Port = 3000)
+param([switch]$Rebuild, [switch]$Webpack, [int]$Port = 3000)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $project
@@ -6,6 +6,8 @@ $runtime = Join-Path $project '.local-tools'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 $stateFile = Join-Path $runtime "web-$Port.json"
 $nextCli = Join-Path $project 'node_modules\next\dist\bin\next'
+$buildDir = if ($env:NUTRICARE_BUILD_DIR) { $env:NUTRICARE_BUILD_DIR } else { '.next-nutricare-authlink' }
+$buildId = Join-Path (Join-Path $project $buildDir) 'BUILD_ID'
 if (!(Test-Path -LiteralPath $nextCli)) { throw 'Faltan dependencias. Ejecuta pnpm install desde la carpeta nutricare.' }
 $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($listener) {
@@ -17,8 +19,10 @@ if ($listener) {
   Stop-Process -Id $listener.OwningProcess
   Start-Sleep -Seconds 2
 }
-if ($Rebuild -or !(Test-Path -LiteralPath (Join-Path $project '.next\BUILD_ID'))) {
-  & node $nextCli build
+if ($Rebuild -or !(Test-Path -LiteralPath $buildId)) {
+  $buildArgs = @($nextCli, 'build')
+  if ($Webpack) { $buildArgs += '--webpack' }
+  & node @buildArgs
   if ($LASTEXITCODE -ne 0) { throw 'La compilación falló. Corrige el error mostrado antes de iniciar.' }
 }
 $env:NEXT_TELEMETRY_DISABLED = '1'

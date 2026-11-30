@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile as updateFirebaseProfile } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, setDoc } from 'firebase/firestore';
 
 import { demoAccounts } from '@/data/demo';
-import type { RegisterPayload, StoredAccount, UserSession } from '@/types/auth';
+import type { RegisterPayload, StoredAccount, UserRole, UserSession } from '@/types/auth';
 import { firebaseAuth, firestore, firebaseConfigured } from '@/lib/firebase';
+import { signInWithGoogle, signOutFromGoogle } from '@/lib/googleSignIn';
 
 const SESSION_KEY = 'nutricare.mobile.session';
 const ACCOUNTS_KEY = 'nutricare.mobile.accounts';
@@ -13,7 +14,10 @@ const PROFILE_OVERRIDES_KEY = 'nutricare.mobile.profile-overrides';
 
 interface AuthContextValue {
   user: UserSession | null; isReady: boolean;
+  pendingGoogleProfile: Pick<UserSession, 'name' | 'email'> | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
+  completeGoogleProfile: (role: UserRole) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   refreshVerification: () => Promise<boolean>;
@@ -41,25 +45,41 @@ function toSession({ password: _password, ...session }: StoredAccount): UserSess
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserSession | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [pendingGoogleProfile, setPendingGoogleProfile] = useState<AuthContextValue['pendingGoogleProfile']>(null);
 
   useEffect(() => {
     if (firebaseConfigured && firebaseAuth && firestore) {
       const unsubscribe = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
-        if (!firebaseUser) { setUser(null); setIsReady(true); return; }
+        if (!firebaseUser) { setUser(null); setPendingGoogleProfile(null); setIsReady(true); return; }
         try {
           const snapshot = await getDoc(doc(firestore!, 'users', firebaseUser.uid));
+          if (firebaseAuth?.currentUser?.uid !== firebaseUser.uid) return;
           const data = snapshot.exists() ? snapshot.data() : {};
+          const email = firebaseUser.email ?? '';
+          const name = String(data.name ?? firebaseUser.displayName ?? (email.split('@')[0] || 'Usuario'));
+          if (!snapshot.exists() && firebaseUser.providerData.some(({ providerId }) => providerId === 'google.com')) {
+            setUser(null);
+            setPendingGoogleProfile({ name, email });
+            return;
+          }
           const session: UserSession = {
             id: firebaseUser.uid,
-            name: String(data.name ?? firebaseUser.displayName ?? firebaseUser.email?.split('@')[0] ?? 'Usuario'),
-            email: firebaseUser.email ?? '',
+            name,
+            email,
             role: (data.role === 'nutritionist' ? 'nutritionist' : 'patient'),
             emailVerified: firebaseUser.emailVerified,
             birthDate: typeof data.birthDate === 'string' ? data.birthDate : undefined,
           };
           await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
+          if (firebaseAuth?.currentUser?.uid !== firebaseUser.uid) return;
+          setPendingGoogleProfile(null);
           setUser(session);
-        } catch { setUser(null); }
+        } catch {
+          if (firebaseAuth?.currentUser?.uid === firebaseUser.uid) {
+            setPendingGoogleProfile(null);
+            setUser(null);
+          }
+        }
         finally { setIsReady(true); }
       });
       return unsubscribe;
@@ -73,6 +93,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const persistSession = useCallback(async (session: UserSession) => {
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session)); setUser(session);
   }, []);
+
+  const loginWithGoogle = useCallback(async () => {
+    if (!firebaseAuth || !firestore) throw new Error('Configura Firebase para iniciar sesión con Google.');
+    await signInWithGoogle(firebaseAuth);
+  }, []);
+
+  const completeGoogleProfile = useCallback(async (role: UserRole) => {
+    const current = firebaseAuth?.currentUser;
+    const db = firestore;
+    if (!current?.email || !db || !pendingGoogleProfile || !current.providerData.some(({ providerId }) => providerId === 'google.com')) {
+      throw new Error('Inicia sesión con Google para continuar.');
+    }
+    if (role !== 'nutritionist' && role !== 'patient') throw new Error('Selecciona un tipo de cuenta.');
+    const ref = doc(db, 'users', current.uid);
+    const email = current.email.trim().toLowerCase();
+    const chosen = { id: current.uid, email, name: pendingGoogleProfile.name, role };
+    const saved = await runTransaction(db, async (transaction) => {
+      const existing = await transaction.get(ref);
+      if (!existing.exists()) {
+        transaction.set(ref, chosen);
+        return chosen;
+      }
+      const data = existing.data();
+      if (data.role !== 'nutritionist' && data.role !== 'patient') throw new Error('El perfil tiene un tipo de cuenta inválido.');
+      return { ...chosen, name: typeof data.name === 'string' ? data.name : chosen.name, role: data.role as UserRole };
+    });
+    if (firebaseAuth?.currentUser?.uid !== current.uid) return;
+    await persistSession({ ...saved, emailVerified: current.emailVerified });
+    setPendingGoogleProfile(null);
+  }, [pendingGoogleProfile, persistSession]);
 
   const login = useCallback(async (email: string, password: string) => {
     if (firebaseConfigured && firebaseAuth) {
@@ -133,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const credential = await createUserWithEmailAndPassword(firebaseAuth, payload.email.trim(), payload.password);
         await updateFirebaseProfile(credential.user, { displayName: payload.name });
         await setDoc(doc(firestore, 'users', credential.user.uid), { id: credential.user.uid, name: payload.name.trim(), email: payload.email.trim().toLowerCase(), role: payload.role });
-        await sendEmailVerification(credential.user);
+        if (payload.role === 'patient') await sendEmailVerification(credential.user);
         await persistSession({ id: credential.user.uid, name: payload.name.trim(), email: payload.email.trim().toLowerCase(), role: payload.role, emailVerified: credential.user.emailVerified });
         return;
       } catch (error) { throw new Error(firebaseErrorMessage(error)); }
@@ -148,15 +198,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await persistSession(toSession(account));
   }, [persistSession]);
 
-  const logout = useCallback(async () => { if (firebaseConfigured && firebaseAuth) await signOut(firebaseAuth); await AsyncStorage.removeItem(SESSION_KEY); setUser(null); }, []);
-  const value = useMemo(() => ({ user, isReady, login, register, resetPassword, refreshVerification, resendVerification, updateProfile, logout }), [isReady, login, logout, register, resetPassword, refreshVerification, resendVerification, updateProfile, user]);
+  const logout = useCallback(async () => {
+    if (firebaseAuth) {
+      const usesGoogle = firebaseAuth.currentUser?.providerData.some(({ providerId }) => providerId === 'google.com');
+      await signOut(firebaseAuth);
+      if (usesGoogle) await signOutFromGoogle().catch(() => undefined);
+    }
+    await AsyncStorage.removeItem(SESSION_KEY);
+    setPendingGoogleProfile(null);
+    setUser(null);
+  }, []);
+  const value = useMemo(() => ({
+    user, isReady, pendingGoogleProfile, login, loginWithGoogle, completeGoogleProfile,
+    register, resetPassword, refreshVerification, resendVerification, updateProfile, logout,
+  }), [user, isReady, pendingGoogleProfile, login, loginWithGoogle, completeGoogleProfile, register, resetPassword, refreshVerification, resendVerification, updateProfile, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 function firebaseErrorMessage(error: unknown) {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as { code: string }).code) : '';
   const messages: Record<string, string> = {
-    'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+    'auth/invalid-credential': 'Correo o contraseña incorrectos. Si tu cuenta se creó con Google, usa Continuar con Google.',
     'auth/email-already-in-use': 'Ya existe una cuenta con este correo electrónico.',
     'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
     'auth/invalid-email': 'El correo electrónico no es válido.',

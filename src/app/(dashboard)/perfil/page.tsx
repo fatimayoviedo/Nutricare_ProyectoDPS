@@ -15,6 +15,8 @@ import type { Patient } from "@/types";
 import { calculateAge } from "@/utils/calculateAge";
 import { ROLE_LABELS } from "@/utils/constants";
 import { getErrorMessage } from "@/utils/errorHandler";
+import { getAuth } from "firebase/auth";
+import { firebaseApp } from "@/lib/firebase/firebase";
 
 type Section = "personal" | "notifications" | "security" | null;
 type NotificationPreferences = { meals: boolean; water: boolean; appointments: boolean; consultations: boolean; mealPhotos: boolean; planReviews: boolean };
@@ -40,6 +42,9 @@ function PreferenceToggle({ label, description, checked, onChange }: { label: st
 
 export default function ProfilePage() {
   const { user, updateProfile, changePassword } = useAuth();
+  const hasPasswordProvider = firebaseApp
+    ? getAuth(firebaseApp).currentUser?.providerData.some((provider) => provider.providerId === "password") ?? true
+    : true;
   const isNutritionist = user?.role === "nutritionist";
   const [activeSection, setActiveSection] = useState<Section>(null);
   const [name, setName] = useState(user?.name ?? "");
@@ -94,7 +99,7 @@ export default function ProfilePage() {
     if (newPassword !== confirmPassword) { setError("Las contraseñas nuevas no coinciden."); return; }
     setSaving(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      await changePassword(hasPasswordProvider ? currentPassword : "", newPassword);
       setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
       setMessage("Tu contraseña se actualizó correctamente.");
     } catch (cause) { setError(getErrorMessage(cause)); }
@@ -105,7 +110,7 @@ export default function ProfilePage() {
     <>
       <PageHeader title="Mi perfil" description="Información de cuenta, rol y preferencias." action={<Link href="/historial" className="font-bold text-[var(--primary)]">Historial de registros</Link>} />
       <div className="grid gap-6 xl:grid-cols-[0.45fr_1fr]">
-        <Card className="h-fit text-center"><span className="mx-auto grid size-24 place-items-center rounded-full bg-[var(--lime)] text-2xl font-extrabold">{initials}</span><h2 className="mt-5 text-xl font-bold">{displayName}</h2><p className="mt-1 text-sm text-[var(--ink-muted)]">{user ? ROLE_LABELS[user.role] : "Paciente"}</p><span className="mt-4 inline-flex rounded-full bg-[var(--soft-green)] px-3 py-1 text-xs font-bold text-[var(--primary)]">Cuenta activa</span>{clinicalProfile ? <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-5 text-left"><div><p className="text-xs text-[var(--ink-muted)]">Edad calculada</p><p className="mt-1 font-bold">{calculateAge(clinicalProfile.dateOfBirth)} años</p></div><div><p className="text-xs text-[var(--ink-muted)]">Sexo</p><p className="mt-1 font-bold">{clinicalProfile.sex === "female" ? "Mujer" : "Hombre"}</p></div></div> : null}</Card>
+        <Card className="h-fit text-center"><span className="mx-auto grid size-24 place-items-center rounded-full bg-[var(--lime)] text-2xl font-extrabold">{initials}</span><h2 className="mt-5 text-xl font-bold">{displayName}</h2><p className="mt-1 text-sm text-[var(--ink-muted)]">{user ? ROLE_LABELS[user.role] : "Paciente"}</p><span className="mt-4 inline-flex rounded-full bg-[var(--soft-green)] px-3 py-1 text-xs font-bold text-[var(--primary)]">Cuenta activa</span>{clinicalProfile ? <div className="mt-6 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-5 text-left"><div><p className="text-xs text-[var(--ink-muted)]">Edad calculada</p><p className="mt-1 font-bold">{calculateAge(clinicalProfile.dateOfBirth)} años</p></div><div><p className="text-xs text-[var(--ink-muted)]">Sexo</p><p className="mt-1 font-bold">{clinicalProfile.sex === "female" ? "Mujer" : clinicalProfile.sex === "male" ? "Hombre" : "Otro"}</p></div></div> : null}</Card>
         <Card>
           <h2 className="text-xl font-bold">Configuración</h2>
           <div className="mt-5 divide-y divide-[var(--border)]">
@@ -125,7 +130,7 @@ export default function ProfilePage() {
 
                   {id === "notifications" ? <form onSubmit={savePreferences} className="grid gap-3">{isNutritionist ? <><PreferenceToggle label="Próximas consultas" description="Avisos de citas próximas y seguimientos programados con pacientes." checked={preferences.consultations} onChange={() => setPreferences((value) => ({ ...value, consultations: !value.consultations }))} /><PreferenceToggle label="Fotografías nuevas de comidas" description="Alertas cuando un paciente registre evidencia de sus comidas." checked={preferences.mealPhotos} onChange={() => setPreferences((value) => ({ ...value, mealPhotos: !value.mealPhotos }))} /><PreferenceToggle label="Planes próximos a revisión" description="Recordatorios de planes mensuales que requieren actualización." checked={preferences.planReviews} onChange={() => setPreferences((value) => ({ ...value, planReviews: !value.planReviews }))} /></> : <><PreferenceToggle label="Recordatorios de comidas" description="Avisos sobre comidas pendientes del plan." checked={preferences.meals} onChange={() => setPreferences((value) => ({ ...value, meals: !value.meals }))} /><PreferenceToggle label="Registro de agua" description="Recordatorios para mantener tu hidratación al día." checked={preferences.water} onChange={() => setPreferences((value) => ({ ...value, water: !value.water }))} /><PreferenceToggle label="Próximas consultas" description="Avisos antes de tus citas con nutrición." checked={preferences.appointments} onChange={() => setPreferences((value) => ({ ...value, appointments: !value.appointments }))} /></>}<div className="mt-1"><Button type="submit">Guardar preferencias</Button></div></form> : null}
 
-                  {id === "security" ? <form onSubmit={savePassword} className="grid gap-4"><Input label="Contraseña actual" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /><div className="grid gap-4 sm:grid-cols-2"><Input label="Nueva contraseña" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /><Input label="Confirmar contraseña" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></div><p className="text-xs text-[var(--ink-muted)]">Utiliza al menos 8 caracteres.</p><div><Button type="submit" disabled={saving}>{saving ? "Actualizando..." : "Cambiar contraseña"}</Button></div></form> : null}
+                  {id === "security" ? <form onSubmit={savePassword} className="grid gap-4">{hasPasswordProvider ? <Input label="Contraseña actual" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /> : <p className="rounded-xl bg-[var(--surface-muted)] p-3 text-sm text-[var(--ink-muted)]">Iniciaste sesión con Google. Crea una contraseña para usar esta misma cuenta también en la app móvil.</p>}<div className="grid gap-4 sm:grid-cols-2"><Input label="Nueva contraseña" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /><Input label="Confirmar contraseña" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></div><p className="text-xs text-[var(--ink-muted)]">Utiliza al menos 8 caracteres.</p><div><Button type="submit" disabled={saving}>{saving ? "Actualizando..." : hasPasswordProvider ? "Cambiar contraseña" : "Crear contraseña para la app"}</Button></div></form> : null}
                 </div> : null}
               </div>
             ))}

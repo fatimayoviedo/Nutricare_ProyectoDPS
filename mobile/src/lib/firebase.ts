@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { connectAuthEmulator } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { createFirebaseAuth } from '@/lib/createFirebaseAuth';
 
 const config = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -14,10 +15,15 @@ const config = {
 export const firebaseConfigured = Object.values(config).every(Boolean);
 export const firebaseApp = firebaseConfigured ? (getApps().length ? getApp() : initializeApp(config)) : null;
 
-function createAuth() {
-  if (!firebaseApp) return null;
-  return getAuth(firebaseApp);
-}
-
-export const firebaseAuth = createAuth();
+export const firebaseAuth = firebaseApp ? createFirebaseAuth(firebaseApp) : null;
 export const firestore = firebaseApp ? getFirestore(firebaseApp) : null;
+
+if (process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true') {
+  if (config.projectId !== 'demo-nutricare' || !firebaseAuth || !firestore) {
+    throw new Error('Las pruebas móviles requieren el proyecto local demo-nutricare.');
+  }
+  if (!firebaseAuth.emulatorConfig) {
+    connectAuthEmulator(firebaseAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(firestore, '127.0.0.1', 8180);
+  }
+}

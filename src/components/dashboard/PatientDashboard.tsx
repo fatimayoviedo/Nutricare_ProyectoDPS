@@ -1,5 +1,7 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
+import { countCompletedMealDays } from '@/domain/careRecords';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CalendarCheck, Check, Droplets, Minus, Plus, Target } from 'lucide-react';
@@ -14,6 +16,7 @@ import { getErrorMessage } from '@/utils/errorHandler';
 import { localDate } from '@/utils/localDate';
 
 export function PatientDashboard() {
+  const revision = useCloudRevision('patients', 'plans', 'consultations', 'habits');
   const [now] = useState(() => Date.now());
   const [plans, setPlans] = useState<NutritionPlan[]>([]);
   const [planId, setPlanId] = useState('');
@@ -27,14 +30,13 @@ export function PatientDashboard() {
     Promise.all([planService.list(), consultationService.list(), habitService.list()])
       .then(([p,c,h]) => { setPlans(p); setConsultations(c); setHabits(h); })
       .catch(cause => setError(getErrorMessage(cause))).finally(() => setLoading(false));
-  }, []);
+  }, [revision]);
   const currentPlans = plans.filter(item => item.active && item.planMonth === today.slice(0,7));
   const plan = currentPlans.find(item => item.id === planId) ?? currentPlans[0];
   const stored = habits.find(item => item.date === today);
   const daily: DailyHabit = stored ?? {date:today, planId:plan?.id ?? '', completed:[], mealCount:plan?.meals.length ?? 0, water:0};
   const completed = daily.planId === plan?.id ? daily.completed : [];
-  const dates = Array.from({length:7}, (_, index) => { const date = new Date(); date.setDate(date.getDate()-index); return localDate(date); });
-  const daysDone = habits.filter(item => dates.includes(item.date) && item.mealCount > 0 && item.completed.length >= item.mealCount).length;
+  const daysDone = countCompletedMealDays(habits);
   const next = consultations.filter(item => item.status === 'scheduled' && new Date(item.date).getTime() >= now).sort((a,b) => a.date.localeCompare(b.date))[0];
   async function save(nextDaily: DailyHabit) {
     setSaving(true); setError('');

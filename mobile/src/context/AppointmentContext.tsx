@@ -1,10 +1,57 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { appointments as demoAppointments } from '@/data/demo';
-import { decode, listMobileRecords, saveMobileRecord, cloudReady } from '@/lib/cloudRecords';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
+import { useCareRecords } from '@/lib/careData';
+import { saveMobileRecord } from '@/lib/cloudRecords';
 import { useAuth } from '@/context/AuthContext';
-export interface Appointment { id: string; time: string; name: string; reason?: string; date?: string; }
-const STORAGE_KEY = 'nutricare.mobile.appointments';
-const AppointmentContext = createContext<{ appointments: Appointment[]; addAppointment: (input: Omit<Appointment, 'id'>) => Promise<void> } | undefined>(undefined);
-export function AppointmentProvider({ children }: { children: ReactNode }) { const { user } = useAuth(); const [appointments, setAppointments] = useState<Appointment[]>(demoAppointments); useEffect(() => { if (cloudReady() && user) { listMobileRecords('consultations', user.role === 'patient' ? user.email : undefined).then((records) => setAppointments(records.map((record) => decode<Appointment>(record)))).catch(() => setAppointments([])); return; } AsyncStorage.getItem(STORAGE_KEY).then((raw) => { if (raw) setAppointments(JSON.parse(raw) as Appointment[]); }).catch(() => undefined); }, [user]); const addAppointment = useCallback(async (input: Omit<Appointment, 'id'>) => { if (cloudReady()) { const record = await saveMobileRecord('consultations', input as unknown as Record<string, unknown>); setAppointments((current) => [...current, decode<Appointment>(record)]); return; } const next = [...appointments, { ...input, id: `appointment-${Date.now()}` }].sort((a,b) => `${a.date ?? ''}-${a.time}`.localeCompare(`${b.date ?? ''}-${b.time}`)); await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setAppointments(next); }, [appointments]); const value = useMemo(() => ({ appointments, addAppointment }), [appointments, addAppointment]); return <AppointmentContext.Provider value={value}>{children}</AppointmentContext.Provider>; }
-export function useAppointments() { const value = useContext(AppointmentContext); if (!value) throw new Error('useAppointments debe utilizarse dentro de AppointmentProvider.'); return value; }
+import type { Consultation } from '../../../src/types/consultation';
+
+export interface Appointment {
+  id: string;
+  patientId?: string;
+  time: string;
+  name: string;
+  reason?: string;
+  notes?: string;
+  date?: string;
+  status?: Consultation['status'];
+  mode?: Consultation['mode'];
+  type?: string;
+}
+
+const AppointmentContext = createContext<{
+  appointments: Appointment[];
+  addAppointment: (input: Omit<Appointment, 'id'>, id?: string) => Promise<void>;
+  isReady: boolean;
+} | undefined>(undefined);
+
+export function AppointmentProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const { records, isReady } = useCareRecords<Consultation & Partial<Appointment>>('consultations');
+  const appointments = records.filter((record) => typeof record.date === 'string' && record.date.length >= 10).map((record) => ({
+    id: record.id,
+    patientId: record.patientId,
+    name: record.patientName || record.name || 'Paciente',
+    date: record.date.slice(0, 10),
+    time: record.date.includes('T') ? record.date.slice(11, 16) : record.time ?? '',
+    reason: record.notes || record.type || record.reason,
+    notes: record.notes ?? record.reason,
+    status: record.status ?? 'scheduled',
+    mode: record.mode,
+    type: record.type,
+  })).sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+
+  const addAppointment = useCallback(async (input: Omit<Appointment, 'id'>, id?: string) => {
+    if (!user || user.role !== 'nutritionist' || !input.patientId || !input.date) throw new Error('Selecciona un expediente y una fecha.');
+    await saveMobileRecord('consultations', {
+      patientId: input.patientId, patientName: input.name, nutritionistId: user.id,
+      date: `${input.date}T${input.time}`, notes: input.reason ?? '',
+      type: input.type || 'Control nutricional', mode: input.mode ?? 'Presencial', status: input.status ?? 'scheduled',
+    }, id);
+  }, [user]);
+  return <AppointmentContext.Provider value={{ appointments, addAppointment, isReady }}>{children}</AppointmentContext.Provider>;
+}
+
+export function useAppointments() {
+  const value = useContext(AppointmentContext);
+  if (!value) throw new Error('useAppointments debe utilizarse dentro de AppointmentProvider.');
+  return value;
+}

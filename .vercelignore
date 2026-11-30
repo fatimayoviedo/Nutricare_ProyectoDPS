@@ -1,0 +1,17 @@
+.env*
+**/.env*
+.agents/
+.codex/
+.local-tools/
+.next*/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+output/
+tmp/
+test-results/
+playwright-report/
+*.log
+*.pem
+**/serviceAccountKey.json
+**/*-firebase-adminsdk-*.json

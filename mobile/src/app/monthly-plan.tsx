@@ -6,59 +6,68 @@ import { BrandHeader } from '@/components/ui/BrandHeader';
 import { Screen } from '@/components/ui/Screen';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { colors, radius, spacing } from '@/constants/theme';
+import { activePlanFor, localDateKey, planMonthLabel, useCareRecords, type MobilePlan } from '@/lib/careData';
 import { useAuth } from '@/context/AuthContext';
-import { patientClinicalGuidance } from '@/data/demo';
-import { monthlyMealsForDay } from '@/data/monthlyPlan';
+import { usePatients } from '@/context/PatientContext';
 
-const days = Array.from({ length: 31 }, (_, index) => index + 1);
+
 const weekdays = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-const firstWeekday = new Date(2026, 9, 1).getDay();
 
 export default function MonthlyPlanScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [day, setDay] = useState(() => Math.min(new Date().getDate(), 31));
-  const dayMeals = monthlyMealsForDay(day);
-
+  const { records: plans, error } = useCareRecords<MobilePlan>('plans');
+  const { patients } = usePatients();
+  const today = localDateKey();
+  const plan = activePlanFor(plans.filter((item) => patients.some((patient) => patient.id === item.patientId)), today);
+  const [day, setDay] = useState(() => new Date().getDate());
   if (!user || user.role !== 'patient') return <Redirect href="/" />;
 
-  return (
-    <Screen>
-      <BrandHeader role={user.role} />
-      <Pressable onPress={() => router.back()} accessibilityRole="button"><Text style={styles.back}>← Mi plan</Text></Pressable>
-      <Text style={styles.title}>Plan mensual</Text>
-      <Text style={styles.subtitle}>Plan equilibrado · 1,750 kcal</Text>
+  const month = plan ? new Date(plan.planMonth + '-01T12:00:00') : null;
+  const days = month ? new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() : 0;
+  const monthName = plan ? planMonthLabel(plan.planMonth) : '';
+  const sections = [
+    ['Notas clínicas', plan?.clinicalGuidance?.clinicalNotes],
+    ['Recomendaciones', plan?.clinicalGuidance?.recommendations],
+    ['Ejercicio', plan?.clinicalGuidance?.exerciseRecommendations],
+    ['Suplementos', plan?.clinicalGuidance?.supplements],
+    ['Exámenes', plan?.clinicalGuidance?.medicalExams],
+  ] as const;
+
+  return <Screen>
+    <BrandHeader role={user.role} />
+    <Pressable onPress={() => router.replace('/plan')} accessibilityRole="button"><Text style={styles.back}>← Mi plan</Text></Pressable>
+    <Text style={styles.title}>Plan mensual</Text>
+    {!plan ? <Text style={styles.subtitle}>{error ?? 'Aún no tienes un plan activo para este mes.'}</Text> : <>
+      <Text style={styles.subtitle}>{plan.title}</Text>
       <SurfaceCard style={styles.monthCard}>
-        <Text style={styles.cardTitle}>Octubre de 2026</Text>
-        <Text style={styles.objective}>Objetivo: pérdida de peso gradual y sostenible.</Text>
+        <Text style={styles.cardTitle}>{monthName}</Text>
+        <Text style={styles.objective}>{plan.objective}</Text>
         <View style={styles.calendar}>
-          {weekdays.map((label, index) => <Text key={`${label}-${index}`} style={styles.weekday}>{label}</Text>)}
-          {Array.from({ length: firstWeekday }, (_, index) => <View key={`empty-${index}`} style={styles.dayCell} />)}
-          {days.map((number) => <Pressable key={number} accessibilityRole="button" accessibilityLabel={`Ver menú del ${number} de octubre`} accessibilityState={{ selected: day === number }} onPress={() => setDay(number)} style={[styles.dayCell, day === number && styles.selectedDay]}><Text style={[styles.dayText, day === number && styles.selectedDayText]}>{number}</Text></Pressable>)}
+          {weekdays.map((label, index) => <Text key={index} style={styles.weekday}>{label}</Text>)}
+          {Array.from({ length: month?.getDay() ?? 0 }, (_, index) => <View key={'empty-' + index} style={styles.dayCell} />)}
+          {Array.from({ length: days }, (_, index) => index + 1).map((number) =>
+            <Pressable key={number} accessibilityRole="button" accessibilityLabel={number + ' de ' + monthName}
+              accessibilityState={{ selected: day === number }} onPress={() => setDay(number)} style={[styles.dayCell, day === number && styles.selectedDay]}>
+              <Text style={[styles.dayText, day === number && styles.selectedDayText]}>{number}</Text>
+            </Pressable>)}
         </View>
       </SurfaceCard>
-
-      <Text style={styles.sectionTitle}>Menú del {day} de octubre</Text>
-      <Text style={styles.menuNote}>Cinco tiempos de comida y porciones asignadas para este día.</Text>
-      <View style={styles.list}>
-        {dayMeals.map((meal, index) => <SurfaceCard key={`${day}-${index}`}>
-          <View style={styles.mealHeading}><Text style={styles.mealTitle}>{meal.title}</Text><Text style={styles.time}>{meal.time}</Text></View>
-          <Text style={styles.description}>{meal.description}</Text>
-          <Text style={styles.portion}>Porción: {meal.portion}</Text>
-          <Text style={styles.portion}>{meal.calories} kcal</Text>
-        </SurfaceCard>)}
-      </View>
-
-      <Text style={styles.sectionTitle}>Indicaciones clínicas de tu nutricionista</Text>
-      <Text style={styles.menuNote}>Estas indicaciones son de lectura. Consulta a tu profesional antes de iniciar suplementos o exámenes.</Text>
-      <View style={styles.list}>
-        {patientClinicalGuidance.map((section) => <SurfaceCard key={section.title}>
-          <Text style={styles.guidanceTitle}>{section.title}</Text>
-          {section.items.map((item) => <Text key={item} style={styles.guidanceItem}>• {item}</Text>)}
-        </SurfaceCard>)}
-      </View>
-    </Screen>
-  );
+      <Text style={styles.sectionTitle}>Menú del {day} de {monthName}</Text>
+      <Text style={styles.menuNote}>Menú asignado para este mes.</Text>
+      <View style={styles.list}>{(plan.meals ?? []).map((meal) => <SurfaceCard key={meal.id}>
+        <View style={styles.mealHeading}><Text style={styles.mealTitle}>{meal.title}</Text><Text style={styles.time}>{meal.time}</Text></View>
+        <Text style={styles.description}>{meal.description}</Text>
+        <Text style={styles.portion}>{meal.portion}{meal.calories ? ' · ' + meal.calories + ' kcal' : ''}</Text>
+        {meal.comments ? <Text style={styles.description}>{meal.comments}</Text> : null}
+      </SurfaceCard>)}</View>
+      {sections.some(([, values]) => values?.length) ? <Text style={styles.sectionTitle}>Indicaciones de tu nutricionista</Text> : null}
+      <View style={styles.list}>{sections.map(([title, values]) => values?.length ? <SurfaceCard key={title}>
+        <Text style={styles.guidanceTitle}>{title}</Text>
+        {values.map((item, index) => <Text key={index} style={styles.guidanceItem}>• {item}</Text>)}
+      </SurfaceCard> : null)}</View>
+    </>}
+  </Screen>;
 }
 
 const styles = StyleSheet.create({

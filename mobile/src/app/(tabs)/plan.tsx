@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BrandHeader } from '@/components/ui/BrandHeader';
@@ -7,65 +6,62 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { Screen } from '@/components/ui/Screen';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { colors, radius, spacing } from '@/constants/theme';
+import { activePlanFor, localDateKey, planMonthLabel, useCareRecords, type MobilePlan } from '@/lib/careData';
 import { useAuth } from '@/context/AuthContext';
+import { usePatients } from '@/context/PatientContext';
 import { usePhotos } from '@/context/PhotoContext';
-import { patientMeals } from '@/data/demo';
-import { monthlyMealsForDay } from '@/data/monthlyPlan';
-import { decode, listMobileRecords, cloudReady } from '@/lib/cloudRecords';
-import { useEffect, useState } from 'react';
+
 
 function PatientPlan() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { records: plans, error } = useCareRecords<MobilePlan>('plans');
   const { photos } = usePhotos();
-  const [cloudPlan, setCloudPlan] = useState<{ title?: string; calorieTarget?: number; objective?: string } | null>(null);
-  useEffect(() => { if (cloudReady() && user) listMobileRecords('plans', user.email).then((records) => { const current = records[0]; if (current) setCloudPlan(decode<{ title?: string; calorieTarget?: number; objective?: string }>(current)); }).catch(() => undefined); }, [user]);
-  const todayKey = new Date().toDateString();
-  const completedMeals = patientMeals.filter((_, index) => photos.some((photo) => new Date(photo.createdAt).toDateString() === todayKey && String(photo.mealType ?? '').toLowerCase() === monthlyMealsForDay(Math.min(new Date().getDate(), 31))[index].title.toLowerCase())).length;
-  const progress = Math.round((completedMeals / patientMeals.length) * 100);
-  const day = Math.min(new Date().getDate(), 31);
-  const dayMeals = monthlyMealsForDay(day);
-  return (
-    <>
-      <View style={styles.titleRow}><Text style={styles.title}>Mi plan nutricional</Text><Text style={styles.today}>OCTUBRE 2026</Text></View>
-      <View style={styles.summary}><View><Text style={styles.summaryTitle}>{cloudPlan?.title ?? 'Plan mensual activo'}</Text><Text style={styles.summaryText}>{completedMeals} de {patientMeals.length} comidas registradas hoy{cloudPlan?.calorieTarget ? ` · ${cloudPlan.calorieTarget} kcal` : ''}</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View><Text style={styles.percent}>{progress}%</Text></View>
-      <PrimaryButton label="Ver plan mensual e indicaciones" variant="secondary" onPress={() => router.push('/monthly-plan')} style={styles.monthlyButton} />
-      <Text style={styles.dailyTitle}>Menú del {day} de octubre</Text>
-      <View style={styles.list}>
-        {patientMeals.map((meal, index) => {
-          const hasPhoto = photos.some((photo) => new Date(photo.createdAt).toDateString() === todayKey && String(photo.mealType ?? '').toLowerCase() === dayMeals[index].title.toLowerCase());
-          return (
-          <SurfaceCard key={meal.id}>
-            <View style={styles.mealHeader}><View style={[styles.mealDot, { backgroundColor: meal.color }]} /><View style={styles.mealHeading}><Text style={styles.mealTitle}>{dayMeals[index].title}</Text><Text style={styles.time}>{dayMeals[index].time}</Text></View>{hasPhoto ? <Text onPress={() => router.push('/saved-photos')} style={styles.done}>Ver foto guardada</Text> : <Text onPress={() => router.push('/upload-photo')} style={styles.addPhoto}>+ Agregar foto</Text>}</View>
-            <Text style={styles.detail}>{dayMeals[index].description}</Text>
-            <Text style={styles.portion}>Porción: {dayMeals[index].portion} · {dayMeals[index].calories} kcal</Text>
-          </SurfaceCard>
-        );})}
-      </View>
-      <View style={styles.photoActions}><PrimaryButton label="+  Agregar fotografía de comida" onPress={() => router.push('/upload-photo')} /><PrimaryButton label="Ver fotografías guardadas" variant="secondary" onPress={() => router.push('/saved-photos')} /></View>
-      <Text style={styles.privacy}>Solo tú y tu nutricionista podrán verla.</Text>
-    </>
-  );
+  const { patients } = usePatients();
+  const today = localDateKey();
+  const plan = activePlanFor(plans.filter((item) => patients.some((patient) => patient.id === item.patientId)), today);
+  if (!plan) return <>
+    <Text style={styles.intro}>{error ?? 'Aún no tienes un plan activo para este mes.'}</Text>
+    <PrimaryButton label="Ver fotografías guardadas" variant="secondary" onPress={() => router.push('/saved-photos')} />
+  </>;
+  const meals = plan.meals ?? [];
+  const completed = meals.filter((meal) => photos.some((p) => localDateKey(new Date(p.createdAt)) === today && p.mealId === meal.id)).length;
+  return <>
+    <View style={styles.titleRow}><Text style={styles.title}>Mi plan nutricional</Text><Text style={styles.today}>{planMonthLabel(plan.planMonth)}</Text></View>
+    <View style={styles.summary}><Text style={styles.summaryTitle}>{plan.title}</Text><Text style={styles.summaryText}>{completed} de {meals.length} comidas con fotografía hoy</Text></View>
+    <PrimaryButton label="Ver plan mensual e indicaciones" variant="secondary" onPress={() => router.push('/monthly-plan')} />
+    <Text style={styles.dailyTitle}>Menú de hoy</Text>
+    <View style={styles.list}>{meals.map((meal) => <SurfaceCard key={meal.id}>
+      <Text style={styles.mealTitle}>{meal.title} · {meal.time}</Text>
+      <Text style={styles.detail}>{meal.description}</Text>
+      <Text style={styles.portion}>{meal.portion}{meal.calories ? ' · ' + meal.calories + ' kcal' : ''}</Text>
+      <PrimaryButton label="Agregar foto" variant="secondary" onPress={() => router.push({
+        pathname: '/upload-photo', params: { mealId: meal.id, mealTitle: meal.title, patientId: plan.patientId },
+      })} />
+    </SurfaceCard>)}</View>
+    <PrimaryButton label="Ver fotografías guardadas" variant="secondary" onPress={() => router.push('/saved-photos')} />
+  </>;
 }
 
-const professionalPlans = [
-  { patient: 'Gerardo Peña', title: 'Plan equilibrado · 1,750 kcal', month: 'Octubre 2026', active: true },
-  { patient: 'Ana Martínez', title: 'Plan de hábitos saludables · 1,650 kcal', month: 'Octubre 2026', active: true },
-  { patient: 'Carlos López', title: 'Plan de ganancia muscular · 2,300 kcal', month: 'Septiembre 2026', active: false },
-];
-
 function NutritionistPlans() {
-  const activePlans = professionalPlans.filter((plan) => plan.active).length;
-  return (
-    <>
-      <Text style={styles.title}>Planes de pacientes</Text><Text style={styles.intro}>Consulta el panorama mensual y los planes que requieren renovación.</Text>
-      <View style={styles.planSummaryRow}>
-        <SurfaceCard style={styles.planSummaryCard}><View style={styles.summaryHeading}><View style={styles.activeIcon}><SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} size={20} tintColor={colors.primary} /></View><Text style={styles.statLabel}>Planes activos</Text></View><Text style={styles.statValue}>{activePlans}</Text><Text style={styles.statHint}>En seguimiento</Text></SurfaceCard>
-        <SurfaceCard style={styles.planSummaryCard}><View style={styles.summaryHeading}><View style={styles.renewIcon}><SymbolView name={{ ios: 'arrow.clockwise.circle.fill', android: 'autorenew', web: 'autorenew' }} size={20} tintColor={colors.warning} /></View><Text style={styles.statLabel}>Por renovar</Text></View><Text style={styles.statValue}>{professionalPlans.length - activePlans}</Text><Text style={styles.renewHint}>Requieren revisión</Text></SurfaceCard>
-      </View>
-      <View style={styles.list}>{professionalPlans.map((plan) => <SurfaceCard key={plan.patient}><View style={styles.professionalPlanRow}><View style={styles.planAvatar}><Text style={styles.avatarText}>{plan.patient.split(' ').map((part) => part[0]).join('').slice(0, 2)}</Text></View><View style={styles.patientInfo}><Text style={styles.mealTitle}>{plan.patient}</Text><Text style={styles.planName}>{plan.title}</Text><Text style={styles.detail}>{plan.month}</Text></View><Text style={plan.active ? styles.activePlan : styles.renewPlan}>{plan.active ? 'Plan activo' : 'Por renovar'}</Text></View></SurfaceCard>)}</View>
-    </>
-  );
+  const router = useRouter();
+  const { patients } = usePatients();
+  const { records: plans, error } = useCareRecords<MobilePlan>('plans', false);
+  const patientNames = new Map(patients.map((patient) => [patient.id, patient.name]));
+  const currentMonth = localDateKey().slice(0, 7);
+  const assigned = plans.filter((plan) => patientNames.has(plan.patientId));
+  const active = assigned.filter((plan) => plan.active && plan.planMonth === currentMonth).length;
+  return <>
+    <Text style={styles.title}>Planes de pacientes</Text>
+    <PrimaryButton label="Asignar plan" onPress={() => router.push('/edit-plan')} />
+    <Text style={styles.intro}>{active} activos este mes de {assigned.length} registrados.</Text>
+    {error || !assigned.length ? <Text style={styles.intro}>{error ?? 'Aún no hay planes asignados.'}</Text> : null}
+    <View style={styles.list}>{assigned.map((plan) => <SurfaceCard key={plan.id}>
+      <Text style={styles.mealTitle}>{patientNames.get(plan.patientId)}</Text>
+      <Text style={styles.planName}>{plan.title}</Text>
+      <Text style={styles.detail}>{planMonthLabel(plan.planMonth)} · {plan.active ? 'Activo' : 'Inactivo'}</Text>
+      <PrimaryButton label="Editar plan" variant="secondary" onPress={() => router.push({ pathname: '/edit-plan', params: { id: plan.id } })} />
+    </SurfaceCard>)}</View>
+  </>;
 }
 
 export default function PlanScreen() {

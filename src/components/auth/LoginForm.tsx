@@ -33,18 +33,25 @@ export function LoginForm() {
     }
   });
 
-  const onGoogle = async () => {
-    setSubmitError(null);
-    setGoogleLoading(true);
-    try {
-      await loginWithGoogle();
-      router.push("/dashboard");
-    } catch (error) {
-      setSubmitError(getErrorMessage(error));
-    } finally {
-      setGoogleLoading(false);
+const onGoogle = async () => {
+  setSubmitError(null);
+  setGoogleLoading(true);
+
+  try {
+    const profile = await loginWithGoogle();
+
+    if (profile.needsRoleSelection) {
+      router.replace("/seleccionar-rol");
+    } else {
+      router.replace("/dashboard");
     }
-  };
+  } catch (error) {
+    setSubmitError(getErrorMessage(error));
+  } finally {
+    setGoogleLoading(false);
+  }
+};
+
 
   return (
     <div>

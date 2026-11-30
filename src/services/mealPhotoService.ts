@@ -1,12 +1,14 @@
 import { isFirebaseConfigured } from '@/lib/firebase/firebase';
+import { isPersistentMealImage } from '@/domain/careRecords';
 import { archiveCloudRecord, currentCloudUser, decodeRecord, getCloudRecord, listCloudRecords, reviewCloudPhoto, saveCloudRecord, type CloudRecord } from './cloudRecords';
 
 export type MealPhotoReviewStatus = "pending" | "approved";
 
 async function photoFromCloud(record: CloudRecord): Promise<StoredMealPhoto> {
   const data = decodeRecord<Omit<StoredMealPhoto, 'file'> & { image: string }>(record);
-  if (!/^data:image\/(jpeg|png|webp);base64,/.test(data.image)) throw new Error('Esta fotografía no contiene una imagen válida. Vuelve a subirla.');
-  return { ...data, file: await (await fetch(data.image)).blob(), nutritionistComment: record.feedback, reviewStatus: record.approved ? 'approved' : 'pending' };
+  const fallback = () => mealIllustration('Imagen no disponible', '#edf4f0', '#83ab9d');
+  const file = isPersistentMealImage(data.image) ? await fetch(data.image).then(response => response.blob()).catch(fallback) : fallback();
+  return { ...data, file, createdAt: data.createdAt || record.createdAt, nutritionistComment: record.feedback, reviewStatus: record.approved ? 'approved' : 'pending' };
 }
 
 async function optimizePhoto(file: Blob): Promise<string> {

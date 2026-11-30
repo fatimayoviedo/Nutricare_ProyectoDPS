@@ -113,7 +113,8 @@ service cloud.firestore {
         && request.resource.data.id == resource.data.id
         && request.resource.data.role == resource.data.role;
 
-      allow delete: if ownsUser(uid);
+      // The profile stays attached to the UID so its assigned role persists.
+      allow delete: if false;
     }
 
     match /{document=**} {

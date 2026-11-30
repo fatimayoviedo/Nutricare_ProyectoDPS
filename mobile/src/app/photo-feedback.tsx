@@ -16,19 +16,23 @@ export default function PhotoFeedbackScreen() {
   const { photos, saveNutritionistComment } = usePhotos();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const closeSuccess = () => { if (Platform.OS === 'web' && typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur(); setSaved(false); };
+  const [saved, setSaved] = useState<'commented' | 'approved' | null>(null);
+  const [error, setError] = useState('');
+  const closeSuccess = () => { if (Platform.OS === 'web' && typeof document !== 'undefined') (document.activeElement as HTMLElement | null)?.blur(); setSaved(null); };
   const orderedPhotos = useMemo(() => [...photos].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [photos]);
 
   if (!user || user.role !== 'nutritionist') return <Redirect href="/" />;
 
-  async function saveFeedback(id: string, currentComment?: string) {
+  async function saveFeedback(id: string, currentComment?: string, approved?: boolean) {
     const feedback = drafts[id] ?? currentComment ?? '';
-    if (!feedback.trim()) return;
+    if (!feedback.trim() && approved === undefined) return;
     setSavingId(id);
+    setError('');
     try {
-      await saveNutritionistComment(id, feedback);
-      setSaved(true);
+      await saveNutritionistComment(id, feedback, approved);
+      setSaved(approved ? 'approved' : 'commented');
+    } catch {
+      setError('No se pudo guardar la retroalimentación. Inténtalo de nuevo.');
     } finally {
       setSavingId(null);
     }
@@ -37,9 +41,10 @@ export default function PhotoFeedbackScreen() {
   return (
     <Screen>
       <BrandHeader role={user.role} />
-      <Text onPress={() => router.back()} style={styles.back}>← Inicio</Text>
+      <Text onPress={() => router.replace('/')} style={styles.back}>← Inicio</Text>
       <Text style={styles.title}>Fotografías de pacientes</Text>
       <Text style={styles.subtitle}>Revisa cada comida, lee el comentario del paciente y envía una retroalimentación.</Text>
+      {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
 
       <View style={styles.list}>
         {orderedPhotos.length === 0 ? (
@@ -51,7 +56,7 @@ export default function PhotoFeedbackScreen() {
         ) : orderedPhotos.map((photo) => (
           <View key={photo.id} style={styles.card}>
             <FoodPhotoImage uri={photo.uri} style={styles.image} />
-            <Text style={styles.patient}>{photo.patientName ?? 'Gerardo Peña'}</Text>
+            <Text style={styles.patient}>{photo.patientName ?? 'Paciente'}</Text>
             <Text style={styles.meta}>{photo.mealType} · {new Date(photo.createdAt).toLocaleDateString('es-SV')}</Text>
             <View style={styles.patientComment}>
               <Text style={styles.sectionLabel}>Comentario del paciente</Text>
@@ -73,15 +78,16 @@ export default function PhotoFeedbackScreen() {
               disabled={!(drafts[photo.id] ?? photo.nutritionistComment ?? '').trim()}
               onPress={() => void saveFeedback(photo.id, photo.nutritionistComment)}
             />
+            <PrimaryButton label={photo.approved ? 'Fotografía aprobada' : 'Aprobar fotografía'} variant="secondary" disabled={photo.approved || savingId === photo.id} onPress={() => void saveFeedback(photo.id, photo.nutritionistComment, true)} />
           </View>
         ))}
       </View>
 
-      <Modal transparent visible={saved} animationType="fade" onRequestClose={closeSuccess}>
+      <Modal transparent visible={saved !== null} animationType="fade" onRequestClose={closeSuccess}>
         <View style={styles.backdrop}><View style={styles.dialog}>
           <Text style={styles.successIcon}>✓</Text>
-          <Text style={styles.dialogTitle}>Comentario enviado</Text>
-          <Text style={styles.dialogText}>El paciente ya puede ver la retroalimentación en sus fotografías guardadas.</Text>
+          <Text style={styles.dialogTitle}>{saved === 'approved' ? 'Fotografía aprobada' : 'Comentario enviado'}</Text>
+          <Text style={styles.dialogText}>El paciente ya puede consultar la actualización en sus fotografías guardadas.</Text>
           <PrimaryButton label="Aceptar" onPress={closeSuccess} />
         </View></View>
       </Modal>

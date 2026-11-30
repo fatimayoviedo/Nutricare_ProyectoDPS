@@ -71,7 +71,8 @@ pnpm exec eslint src tests playwright.config.ts
 pnpm build
 ```
 
-Las pruebas de integración usan exclusivamente el proyecto local `demo-nutricare`, Auth en 9099, Firestore en 8180 y la web en 3001. No crean pacientes ni cuentas en el proyecto remoto.
+Las pruebas de integración usan exclusivamente el proyecto local `demo-nutricare`, Auth en 9099, Firestore en 8180 y la web en 3011. No crean pacientes ni cuentas en el proyecto remoto.
+La suite compila Next.js en modo de producción y abre Expo en el puerto 8085. Usa la misma cuenta en ambas aplicaciones para comprobar que el expediente, la agenda, el plan, las fotografías y las preferencias tengan el mismo contenido.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-web.ps1
@@ -80,6 +81,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-web.ps1
 Requisitos para estas pruebas: Firebase CLI, Java 21 y Chrome instalados. El script también reconoce un Java portátil en `.local-tools/java21`. Los fallos generan evidencia en `test-results`, excluido de Git.
 
 La suite de reglas comprueba acceso anónimo, separación de usuarios, correo no verificado, manipulación de propietario/autor, campos inválidos, tamaños excesivos, perfiles privados, fotografías y archivo de registros. La suite de navegador recorre registro, expediente, medición, consulta, edición del plan, checklist, foto, respuesta profesional e historial.
+
+El contrato compartido de registros está en `src/domain/careRecords.ts`. Reconoce los nombres históricos de los campos y guarda las ediciones sobre la última versión del documento. Las reglas conservan el UID, el rol asignado y los campos de propiedad de los registros.
 
 Google requiere además una prueba con una cuenta real y los proveedores habilitados en la consola: el emulador no valida la configuración OAuth del proyecto remoto.
 

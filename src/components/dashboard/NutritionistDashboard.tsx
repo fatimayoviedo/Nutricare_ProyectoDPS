@@ -1,5 +1,6 @@
 "use client";
 
+import { useCloudRevision } from '@/context/CloudRecordsContext';
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ClipboardCheck, Clock3, Plus, UsersRound } from "lucide-react";
@@ -15,6 +16,7 @@ import type { Consultation, NutritionPlan, Patient } from "@/types";
 import { getErrorMessage } from "@/utils/errorHandler";
 
 export function NutritionistDashboard() {
+  const revision = useCloudRevision('patients', 'plans', 'consultations');
   const [now] = useState(() => Date.now());
   const [patients, setPatients] = useState<Patient[]>([]);
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -27,7 +29,7 @@ export function NutritionistDashboard() {
       setConsultations(consultationData);
       setPlans(planData);
     }).catch((cause: unknown) => setError(getErrorMessage(cause))).finally(() => setLoading(false));
-  }, []);
+  }, [revision]);
   const nextConsultation = useMemo(() => consultations.filter((item) => item.status === "scheduled" && new Date(item.date).getTime() >= now).toSorted((a, b) => a.date.localeCompare(b.date))[0], [consultations, now]);
   if (loading) return <div className="grid min-h-72 place-items-center"><Spinner label="Cargando resumen profesional" /></div>;
   return (

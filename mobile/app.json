@@ -8,9 +8,11 @@
     "scheme": "nutricare",
     "userInterfaceStyle": "light",
     "ios": {
+      "bundleIdentifier": "com.nutricare.mobile",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.nutricare.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#F3F7F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
