@@ -4,9 +4,12 @@
 
 Proyecto de cátedra de DPS · Universidad Don Bosco · Entrega individual
 
+*Enlace al video: https://udbedu-my.sharepoint.com/:v:/g/personal/om160481_alumno_udb_edu_sv/IQCx_qf847NGToSZ00CMwTrFAWI4fS4qE92gtsoq6TOMZHk?e=OdLc7c*
+
 NutriCare busca darle seguimiento a un plan nutricional entre consultas. La nutricionista puede preparar el plan desde la web y el paciente puede abrirlo en el teléfono, marcar las comidas que completó y enviar una foto con un comentario. Así, cuando se revisa el progreso, también queda registro de lo que pasó entre una cita y la siguiente.
 
 [Abrir NutriCare en Vercel](https://nutricare-rho.vercel.app)
+
 
 ## Qué se puede hacer
 
