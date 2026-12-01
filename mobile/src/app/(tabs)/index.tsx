@@ -68,7 +68,7 @@ function PatientHome() {
       <SurfaceCard style={styles.statCard}><Text style={styles.statLabel}>Peso actual</Text><Text style={styles.statValue}>{weights.length ? weights[0].weightKg + ' kg' : '—'}</Text>{change !== null ? <Text style={styles.positive}>{change > 0 ? '+' : ''}{change.toFixed(1)} kg</Text> : null}</SurfaceCard>
       <SurfaceCard style={styles.statCard}><Text style={styles.statLabel}>Próxima cita</Text><Text style={styles.statValue}>{upcoming?.date ? new Date(upcoming.date + 'T12:00:00').toLocaleDateString('es-SV', { day: 'numeric', month: 'short' }) : '—'}</Text>{upcoming ? <Text style={styles.appointment}>{upcoming.time}</Text> : null}</SurfaceCard>
     </View>
-    <PrimaryButton label="Ver consultas" variant="secondary" onPress={() => router.push('/appointments')} />
+    <PrimaryButton label="Ver consultas" variant="secondary" style={styles.consultationsButton} onPress={() => router.push('/appointments')} />
     <SurfaceCard style={styles.planCard}>
       <Text style={styles.cardTitle}>Plan de hoy</Text>
       {!meals.length ? <Text style={styles.checkHelp}>{plansError ?? 'Aún no tienes un menú asignado para este mes.'}</Text> : null}
@@ -77,8 +77,10 @@ function PatientHome() {
         return <Pressable key={meal.id} accessibilityRole="checkbox" accessibilityState={{ checked, disabled: saving }} disabled={saving}
           onPress={() => void toggleMeal(meal.id)} style={styles.mealRow}>
           <View style={[styles.mealDot, { backgroundColor: checked ? colors.primary : mealColors[index % mealColors.length] }]}>{checked ? <Text style={styles.check}>✓</Text> : null}</View>
-          <Text style={styles.mealTitle}>{meal.title}</Text>
-          <Text style={styles.mealDetail}>{meal.description}</Text>
+          <View style={styles.mealCopy}>
+            <Text style={styles.mealTitle}>{meal.title}</Text>
+            <Text style={styles.mealDetail}>{meal.description}</Text>
+          </View>
         </Pressable>;
       })}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.checkHelp}>{notice}</Text> : null}
@@ -131,8 +133,9 @@ const styles = StyleSheet.create({
   heroText: { color: '#D9F3EA', marginTop: spacing.sm }, goalPill: { alignSelf: 'flex-start', backgroundColor: colors.lime, borderRadius: radius.pill, paddingVertical: 9, paddingHorizontal: 18, marginTop: spacing.lg }, goalText: { color: colors.primaryDark, fontWeight: '900' },
   statRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.lg }, statPressable: { flex: 1 }, statCard: { flex: 1, minHeight: 130 }, statHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, statIcon: { width: 32, height: 32, borderRadius: radius.sm, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }, statLabel: { color: colors.inkMuted, fontSize: 13 }, statValue: { color: colors.ink, fontSize: 27, fontWeight: '900', marginTop: spacing.md },
   positive: { color: colors.primary, fontWeight: '800', marginTop: spacing.xs }, appointment: { color: colors.warning, fontWeight: '800', marginTop: spacing.xs },
+  consultationsButton: { marginBottom: spacing.lg },
   planCard: { gap: spacing.lg }, cardTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' }, mealRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  checkHelp: { color: colors.inkMuted, fontSize: 12, marginTop: -spacing.sm }, mealDot: { width: 30, height: 30, borderRadius: radius.pill, borderWidth: 2, borderColor: 'rgba(23,53,46,0.10)', alignItems: 'center', justifyContent: 'center' }, check: { color: colors.surface, fontWeight: '900', fontSize: 17 }, mealTitle: { color: colors.ink, fontWeight: '800', width: 88 }, mealDetail: { color: colors.inkMuted, flex: 1, fontSize: 13, lineHeight: 18 }, completedText: { textDecorationLine: 'line-through', opacity: 0.58 },
+  checkHelp: { color: colors.inkMuted, fontSize: 12, marginTop: -spacing.sm }, mealDot: { width: 30, height: 30, borderRadius: radius.pill, borderWidth: 2, borderColor: 'rgba(23,53,46,0.10)', alignItems: 'center', justifyContent: 'center' }, check: { color: colors.surface, fontWeight: '900', fontSize: 17 }, mealCopy: { flex: 1, minWidth: 0, gap: spacing.xs }, mealTitle: { color: colors.ink, fontWeight: '800' }, mealDetail: { color: colors.inkMuted, fontSize: 13, lineHeight: 18 }, completedText: { textDecorationLine: 'line-through', opacity: 0.58 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, newLabel: { color: colors.primary, fontWeight: '800' },
   agendaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, agendaWhen: { width: 92, backgroundColor: colors.primarySoft, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, alignItems: 'center' }, time: { color: colors.primaryDark, fontWeight: '900', fontSize: 12 }, agendaDate: { color: colors.inkMuted, fontSize: 11, marginTop: 3, textTransform: 'capitalize' }, agendaInfo: { flex: 1 }, patientName: { color: colors.ink, fontWeight: '700' }, agendaReason: { color: colors.inkMuted, fontSize: 12, marginTop: 3 },
   emptyAgenda: { color: colors.inkMuted, lineHeight: 20 },

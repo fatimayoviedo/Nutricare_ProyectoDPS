@@ -53,7 +53,7 @@ export default function PreferencesScreen() {
   return <Screen><BrandHeader role={user.role} />
     <Text style={styles.title}>Preferencias de notificaciones</Text>
     <SurfaceCard style={styles.card}>
-      {(Object.keys(preferenceLabels) as (keyof NotificationPreferences)[]).map(key => <View style={styles.row} key={key}>
+      {(Object.keys(preferenceLabels) as (keyof NotificationPreferences)[]).filter(key => key !== 'water').map(key => <View style={styles.row} key={key}>
         <Text style={styles.label}>{preferenceLabels[key]}</Text>
         <Switch accessibilityLabel={preferenceLabels[key]} value={preferences[key]} disabled={saving || !firestore} onValueChange={value => setDraft(previous => ({ ...previous, [key]: value }))} />
       </View>)}
