@@ -35,10 +35,11 @@
           "microphonePermission": false
         }
       ],
+      "./plugins/with-nutricare-splash.cjs",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F3F7F5",
+          "backgroundColor": "#E9F8F1",
           "image": "./assets/images/nutricare-logo.png",
           "imageWidth": 120
         }

@@ -14,6 +14,10 @@ export interface OfficeMeasurement {
   bodyFatPercentage: number;
   muscleMassPercentage: number;
   metabolicAge: number;
+  waistCm?: number;
+  abdomenCm?: number;
+  armCm?: number;
+  hipCm?: number;
   additionalMeasurements: AdditionalMeasurement[];
 }
 
